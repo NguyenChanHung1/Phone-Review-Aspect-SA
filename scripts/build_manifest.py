@@ -14,12 +14,13 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
-import re
 import sys
 from collections import Counter
 from pathlib import Path
 
 import pandas as pd
+
+from phone_aspect_sa.labels import GENERAL, LabelError, parse_label
 
 ROOT = Path(__file__).resolve().parents[1]
 DATA_DIR = ROOT / "data"
@@ -28,10 +29,6 @@ MANIFEST_PATH = DATA_DIR / "manifest.json"
 
 SOURCE = "https://github.com/LuongPhan/UIT-ViSFD"
 SPLIT_FILES = {"train": "Train.csv", "dev": "Dev.csv", "test": "Test.csv"}
-
-# One label is "{ASPECT#Polarity}" or "{OTHERS}", each followed by ";".
-LABEL_RE = re.compile(r"\{([^#{}]+)(?:#([^#{}]+))?\}")
-FULL_LABEL_RE = re.compile(r"^(?:\{[^{}]+\};?)*$")
 
 
 def sha256(path: Path) -> str:
@@ -55,21 +52,17 @@ def describe_split(path: Path) -> dict:
     n_pairs = n_others = n_unparsed = 0
 
     for label in df["label"].fillna("").astype(str):
-        label = label.strip()
-        if not FULL_LABEL_RE.match(label):
+        try:
+            aspects, others = parse_label(label)
+        except LabelError:
             n_unparsed += 1
-        labels = LABEL_RE.findall(label)
-        aspects = set()
-        for aspect, polarity in labels:
-            if aspect == "OTHERS":
-                continue
-            n_pairs += 1
-            aspects.add(aspect)
-            polarity_pairs[polarity] += 1
-            if aspect == "GENERAL":
-                general_polarity[polarity] += 1
-        aspect_reviews.update(aspects)
-        n_others += any(aspect == "OTHERS" for aspect, _ in labels)
+            continue
+        n_pairs += len(aspects)
+        n_others += others
+        aspect_reviews.update(aspects.keys())
+        polarity_pairs.update(aspects.values())
+        if GENERAL in aspects:
+            general_polarity[aspects[GENERAL]] += 1
 
     return {
         "file": path.relative_to(DATA_DIR).as_posix(),

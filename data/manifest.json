@@ -19,14 +19,14 @@
       "reviews_with_others": 1694,
       "rows_with_unparsed_label": 0,
       "general_polarity": {
-        "Negative": 949,
-        "Neutral": 290,
-        "Positive": 3627
+        "negative": 949,
+        "neutral": 290,
+        "positive": 3627
       },
       "pair_polarity": {
-        "Negative": 7464,
-        "Neutral": 2903,
-        "Positive": 13505
+        "negative": 7464,
+        "neutral": 2903,
+        "positive": 13505
       },
       "aspect_reviews": {
         "BATTERY": 3604,
@@ -65,14 +65,14 @@
       "reviews_with_others": 251,
       "rows_with_unparsed_label": 0,
       "general_polarity": {
-        "Negative": 127,
-        "Neutral": 34,
-        "Positive": 528
+        "negative": 127,
+        "neutral": 34,
+        "positive": 528
       },
       "pair_polarity": {
-        "Negative": 1011,
-        "Neutral": 381,
-        "Positive": 1924
+        "negative": 1011,
+        "neutral": 381,
+        "positive": 1924
       },
       "aspect_reviews": {
         "BATTERY": 504,
@@ -111,14 +111,14 @@
       "reviews_with_others": 513,
       "rows_with_unparsed_label": 0,
       "general_polarity": {
-        "Negative": 294,
-        "Neutral": 83,
-        "Positive": 1004
+        "negative": 294,
+        "neutral": 83,
+        "positive": 1004
       },
       "pair_polarity": {
-        "Negative": 2210,
-        "Neutral": 817,
-        "Positive": 3695
+        "negative": 2210,
+        "neutral": 817,
+        "positive": 3695
       },
       "aspect_reviews": {
         "BATTERY": 1014,

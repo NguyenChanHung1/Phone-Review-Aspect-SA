@@ -12,9 +12,9 @@ MANIFEST = json.loads((ROOT / "data" / "manifest.json").read_text(encoding="utf-
 
 # Counts of the official split, computed from the released files.
 EXPECTED = {
-    "train": {"rows": 7786, "pairs": 23872, "general": {"Positive": 3627, "Negative": 949, "Neutral": 290}},
-    "dev": {"rows": 1112, "pairs": 3316, "general": {"Positive": 528, "Negative": 127, "Neutral": 34}},
-    "test": {"rows": 2224, "pairs": 6722, "general": {"Positive": 1004, "Negative": 294, "Neutral": 83}},
+    "train": {"rows": 7786, "pairs": 23872, "general": {"positive": 3627, "negative": 949, "neutral": 290}},
+    "dev": {"rows": 1112, "pairs": 3316, "general": {"positive": 528, "negative": 127, "neutral": 34}},
+    "test": {"rows": 2224, "pairs": 6722, "general": {"positive": 1004, "negative": 294, "neutral": 83}},
 }
 
 
