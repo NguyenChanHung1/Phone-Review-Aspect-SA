@@ -10,7 +10,7 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 MANIFEST = json.loads((ROOT / "data" / "manifest.json").read_text(encoding="utf-8"))
 
-# Figures from the dataset table of the project proposal.
+# Counts of the official split, computed from the released files.
 EXPECTED = {
     "train": {"rows": 7786, "pairs": 23872, "general": {"Positive": 3627, "Negative": 949, "Neutral": 290}},
     "dev": {"rows": 1112, "pairs": 3316, "general": {"Positive": 528, "Negative": 127, "Neutral": 34}},
@@ -19,7 +19,7 @@ EXPECTED = {
 
 
 @pytest.mark.parametrize("split", EXPECTED)
-def test_manifest_matches_proposal(split):
+def test_manifest_matches_official_split(split):
     info = MANIFEST["splits"][split]
     expected = EXPECTED[split]
     assert info["rows"] == expected["rows"]

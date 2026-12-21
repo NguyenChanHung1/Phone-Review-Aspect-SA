@@ -1,8 +1,8 @@
 """Build or check the manifest of the UIT-ViSFD files in data/raw/.
 
-data/raw/ is not in git, so data/manifest.json is what the team shares:
-the checksum, size and label statistics of each official split. Everyone
-checks their local copy against it before running experiments.
+data/raw/ is not in git, so data/manifest.json records what it should
+contain: the checksum, size and label statistics of each official split.
+Check a local copy against it before running experiments.
 
 Usage:
     uv run python scripts/build_manifest.py           # write data/manifest.json
