@@ -1,0 +1,144 @@
+{
+  "dataset": "UIT-ViSFD",
+  "source": "https://github.com/LuongPhan/UIT-ViSFD",
+  "splits": {
+    "train": {
+      "file": "raw/Train.csv",
+      "sha256": "cd4426cfffdf574e2a46513692ddb0d343334fb4409b7850318dba479878eb7b",
+      "bytes": 2240007,
+      "rows": 7786,
+      "columns": [
+        "index",
+        "comment",
+        "n_star",
+        "date_time",
+        "label"
+      ],
+      "pairs": 23872,
+      "reviews_with_general": 4866,
+      "reviews_with_others": 1694,
+      "rows_with_unparsed_label": 0,
+      "general_polarity": {
+        "Negative": 949,
+        "Neutral": 290,
+        "Positive": 3627
+      },
+      "pair_polarity": {
+        "Negative": 7464,
+        "Neutral": 2903,
+        "Positive": 13505
+      },
+      "aspect_reviews": {
+        "BATTERY": 3604,
+        "CAMERA": 2146,
+        "DESIGN": 1378,
+        "FEATURES": 2642,
+        "GENERAL": 4866,
+        "PERFORMANCE": 4140,
+        "PRICE": 2061,
+        "SCREEN": 949,
+        "SER&ACC": 1995,
+        "STORAGE": 91
+      },
+      "n_star": {
+        "1": 1271,
+        "2": 567,
+        "3": 1012,
+        "4": 1266,
+        "5": 3670
+      }
+    },
+    "dev": {
+      "file": "raw/Dev.csv",
+      "sha256": "ab29bf9e7a2002013e8670c110685a1ea14eda3f87a575f01e9ccb4dd4d9da51",
+      "bytes": 309271,
+      "rows": 1112,
+      "columns": [
+        "index",
+        "comment",
+        "n_star",
+        "date_time",
+        "label"
+      ],
+      "pairs": 3316,
+      "reviews_with_general": 689,
+      "reviews_with_others": 251,
+      "rows_with_unparsed_label": 0,
+      "general_polarity": {
+        "Negative": 127,
+        "Neutral": 34,
+        "Positive": 528
+      },
+      "pair_polarity": {
+        "Negative": 1011,
+        "Neutral": 381,
+        "Positive": 1924
+      },
+      "aspect_reviews": {
+        "BATTERY": 504,
+        "CAMERA": 296,
+        "DESIGN": 187,
+        "FEATURES": 381,
+        "GENERAL": 689,
+        "PERFORMANCE": 582,
+        "PRICE": 252,
+        "SCREEN": 121,
+        "SER&ACC": 290,
+        "STORAGE": 14
+      },
+      "n_star": {
+        "1": 172,
+        "2": 81,
+        "3": 156,
+        "4": 188,
+        "5": 515
+      }
+    },
+    "test": {
+      "file": "raw/Test.csv",
+      "sha256": "a30901f08b907f2a9df094626dbe96dcdfb01845fa7d152408aff20bc9785bd9",
+      "bytes": 636268,
+      "rows": 2224,
+      "columns": [
+        "index",
+        "comment",
+        "n_star",
+        "date_time",
+        "label"
+      ],
+      "pairs": 6722,
+      "reviews_with_general": 1381,
+      "reviews_with_others": 513,
+      "rows_with_unparsed_label": 0,
+      "general_polarity": {
+        "Negative": 294,
+        "Neutral": 83,
+        "Positive": 1004
+      },
+      "pair_polarity": {
+        "Negative": 2210,
+        "Neutral": 817,
+        "Positive": 3695
+      },
+      "aspect_reviews": {
+        "BATTERY": 1014,
+        "CAMERA": 588,
+        "DESIGN": 398,
+        "FEATURES": 711,
+        "GENERAL": 1381,
+        "PERFORMANCE": 1172,
+        "PRICE": 569,
+        "SCREEN": 269,
+        "SER&ACC": 593,
+        "STORAGE": 27
+      },
+      "n_star": {
+        "1": 388,
+        "2": 181,
+        "3": 258,
+        "4": 397,
+        "5": 1000
+      }
+    }
+  }
+}

@@ -1,0 +1,40 @@
+# Data: download with scripts/download_data.py, described by data/manifest.json
+data/raw/*
+!data/raw/.gitkeep
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.venv/
+.pytest_cache/
+.ruff_cache/
+.ipynb_checkpoints/
+
+# Secrets
+.env
+.env.*
+
+# Experiment outputs, model weights, checkpoints
+outputs/
+checkpoints/
+*.pt
+*.pth
+*.bin
+*.safetensors
+*.gguf
+wandb/
+mlruns/
+lightning_logs/
+
+# Caches (LLM responses, Hugging Face downloads)
+cache/
+.cache/
+
+# OS and editors
+.DS_Store
+.idea/
+.vscode/
+*.swp
