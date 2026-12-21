@@ -100,6 +100,31 @@ def headline(result: dict) -> dict:
     }
 
 
+def format_summary(result: dict) -> str:
+    """Format the headline numbers of a `score` result as a short text table.
+
+    Args:
+        result: The dict returned by `score`.
+
+    Returns:
+        Four lines: the number of reviews scored, then one line per task.
+        "n/a" stands for a score that was not computed.
+    """
+
+    def fmt(value):
+        return "  n/a" if value is None else f"{value:.3f}"
+
+    h = result["headline"]
+    return "\n".join(
+        [
+            f"Reviews scored: {result['n_reviews']} ({result['polarity']['n']} with a gold review polarity)",
+            f"  Review polarity      macro-F1 {fmt(h['polarity_macro_f1'])}   accuracy {fmt(h['polarity_accuracy'])}",
+            f"  Aspect detection     macro-F1 {fmt(h['aspect_macro_f1'])}",
+            f"  Aspect and polarity  macro-F1 {fmt(h['pair_macro_f1'])}   micro-F1 {fmt(h['pair_micro_f1'])}",
+        ]
+    )
+
+
 def _score_polarity(gold: Sequence[Review], preds: Sequence[Prediction]) -> dict:
     pairs = [(r.polarity, p.polarity) for r, p in zip(gold, preds) if r.polarity is not None]
     if not pairs:
