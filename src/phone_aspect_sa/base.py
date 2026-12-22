@@ -34,6 +34,7 @@ from typing import ClassVar
 
 from .data import Review
 from .predictions import Prediction
+from .preprocess import normalize
 
 _REGISTRY: dict[str, type[BaseMethod]] = {}
 
@@ -92,8 +93,10 @@ class BaseMethod(ABC):
     def preprocess(self, text: str) -> str:
         """Turn one raw review text into the input the method works on.
 
-        The default returns the text unchanged. Override it to change the
-        input, e.g. to segment words for PhoBERT.
+        The default applies the shared `preprocess.normalize`: NFC, lowercase,
+        emoji as separate tokens, common abbreviations expanded. Override it
+        to change the input, e.g. `return text` for a model with its own
+        tokenizer, or word segmentation for PhoBERT.
 
         Args:
             text: The review text as in the file.
@@ -101,7 +104,7 @@ class BaseMethod(ABC):
         Returns:
             The text the method should use.
         """
-        return text
+        return normalize(text)
 
     def texts(self, reviews: Sequence[Review]) -> list[str]:
         """Apply `preprocess` to the text of each review.

@@ -87,7 +87,7 @@ To add a dependency, run `uv add <package>` and commit the updated `uv.lock` wit
 1. Add a module to `src/phone_aspect_sa/methods/` with a subclass of `BaseMethod`. [`methods/majority.py`](src/phone_aspect_sa/methods/majority.py) is the smallest example.
 2. Give it a unique `name`, take hyperparameters as keyword arguments of `__init__` and store each under the same attribute name, as in scikit-learn.
 3. Implement `predict`, and `fit` if the method learns anything. `predict` returns one `Prediction` per review, in order, always with a polarity. `aspects` is set for every review or for none.
-4. Override `preprocess` if the method needs a different input than the shared one.
+4. `preprocess` applies the shared normalization in [`preprocess.py`](src/phone_aspect_sa/preprocess.py) by default (NFC, lowercase, emoji as tokens, common abbreviations expanded). Override it to return the raw text if the model has its own tokenizer, or to segment words.
 
 The runner finds the method by name; no registration step is needed:
 
