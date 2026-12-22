@@ -89,6 +89,8 @@ To add a dependency, run `uv add <package>` and commit the updated `uv.lock` wit
 3. Implement `predict`, and `fit` if the method learns anything. `predict` returns one `Prediction` per review, in order, always with a polarity. `aspects` is set for every review or for none.
 4. `preprocess` applies the shared normalization in [`preprocess.py`](src/phone_aspect_sa/preprocess.py) by default (NFC, lowercase, emoji as tokens, common abbreviations expanded). Override it to return the raw text if the model has its own tokenizer, or to segment words.
 
+`tests/test_methods_contract.py` checks every method automatically: class attributes, a default for every hyperparameter, a JSON-serializable config, and an end-to-end run on a 4-review copy of the dataset. Set a class attribute `smoke_config` to a dict of small hyperparameters for that run, or to `None` to skip it (for example when the method needs a GPU).
+
 The runner finds the method by name; no registration step is needed:
 
 ```
