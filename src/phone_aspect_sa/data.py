@@ -1,4 +1,4 @@
-"""Load the official UIT-ViSFD splits as Review objects.
+"""Load the official UIT-ViSFD splits as Review objects, and train subsets.
 
 The CSV files are read from data/raw/ in the repository, or from the
 directory named by the PHONE_ASPECT_SA_DATA_DIR environment variable (useful
@@ -9,11 +9,13 @@ from __future__ import annotations
 
 import dataclasses
 import os
-from collections.abc import Mapping
+from collections import defaultdict
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from types import MappingProxyType
 
+import numpy as np
 import pandas as pd
 
 from .labels import GENERAL, parse_label
@@ -26,6 +28,9 @@ SPLIT_FILES = {"train": "Train.csv", "dev": "Dev.csv", "test": "Test.csv"}
 
 DATA_DIR_ENV = "PHONE_ASPECT_SA_DATA_DIR"
 """Environment variable that overrides the directory of the CSV files."""
+
+SUBSET_SEED = 0
+"""Seed of `train_subset`, fixed so that everyone trains on the same subsets."""
 
 _DEFAULT_DATA_DIR = Path(__file__).resolve().parents[2] / "data" / "raw"
 _COLUMNS = ("index", "comment", "n_star", "label")
@@ -150,3 +155,62 @@ def load_split(split: str, directory: str | Path | None = None) -> list[Review]:
             )
         )
     return reviews
+
+
+def train_subset(reviews: Sequence[Review], fraction: float, seed: int = SUBSET_SEED) -> list[Review]:
+    """Take a stratified fraction of the training reviews, for learning curves.
+
+    How it works:
+        1. Group the reviews by their GENERAL polarity. Reviews without a
+           GENERAL label form a group of their own.
+        2. Shuffle each group into a fixed order that depends on `seed` only.
+        3. Keep the first `fraction` of each group, so every subset has about
+           the same polarity mix as the full split.
+
+    Since the order in step 2 is the same for every `fraction`, a larger
+    subset only adds reviews to a smaller one: the 10% subset contains the
+    whole 1% subset, the 25% subset contains the 10% subset, and so on. A
+    learning curve then measures the effect of more data, not of a different
+    sample.
+
+    This is for the training split only. The runner always passes the whole
+    dev split to `fit` and scores on the whole dev or test split, so every
+    point of a learning curve is scored on the same reviews.
+
+    Args:
+        reviews: Labelled training reviews, as from `load_split("train")`.
+        fraction: Share of reviews to keep, in (0, 1]. Each group keeps at
+            least one review.
+        seed: Shuffle seed. Keep the default so that every method uses the
+            same subsets, whatever its own seed.
+
+    Returns:
+        The kept reviews, in their original order. All of them when fraction
+        is 1.
+
+    Raises:
+        ValueError: fraction is not in (0, 1].
+
+    Example:
+        >>> train = load_split("train")
+        >>> len(train_subset(train, 0.1))
+        779
+    """
+    if not 0 < fraction <= 1:
+        raise ValueError(f"fraction must be in (0, 1], not {fraction}")
+    if fraction == 1:
+        return list(reviews)
+
+    groups = defaultdict(list)
+    for i, review in enumerate(reviews):
+        groups[review.polarity].append(i)
+
+    # RandomState, unlike default_rng, gives the same stream in every NumPy version.
+    rng = np.random.RandomState(seed)
+    kept = []
+    for key in sorted(groups, key=str):
+        members = groups[key]
+        order = rng.permutation(len(members))
+        size = max(1, round(len(members) * fraction))
+        kept.extend(members[j] for j in order[:size])
+    return [reviews[i] for i in sorted(kept)]

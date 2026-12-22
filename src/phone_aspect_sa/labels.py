@@ -4,11 +4,22 @@ In the CSV files, each review's labels are one string of items such as
 "{CAMERA#Negative};{GENERAL#Positive};{OTHERS};". This module turns that
 string into a dict of aspect polarities, and defines the names every other
 module uses: the 10 aspects and the 3 polarities, always in lowercase.
+
+It also encodes gold labels as integer arrays for training (`encode_polarity`,
+`encode_aspects`). A model trained on these targets outputs probabilities with
+columns in the order `predictions.to_predictions` expects.
 """
 
 from __future__ import annotations
 
 import re
+from collections.abc import Sequence
+from typing import TYPE_CHECKING
+
+import numpy as np
+
+if TYPE_CHECKING:
+    from .data import Review
 
 ASPECTS: tuple[str, ...] = (
     "SCREEN",
@@ -40,6 +51,13 @@ other aspects.
 
 OTHERS = "OTHERS"
 """Label for text that evaluates no aspect. It takes no polarity."""
+
+NONE = "none"
+"""State of an aspect the review does not evaluate."""
+
+ASPECT_STATES: tuple[str, ...] = (NONE, *POLARITIES)
+"""The 4 states of each aspect, in the order of `encode_aspects` codes:
+none (0), positive (1), neutral (2), negative (3)."""
 
 _ITEM = re.compile(r"\{([^{}#]+)(?:#([^{}#]+))?\};?")
 
@@ -107,3 +125,60 @@ def parse_label(label: str) -> tuple[dict[str, str], bool]:
     if pos != len(label):
         raise LabelError(f"unexpected text {label[pos:]!r} in {label!r}")
     return aspects, others
+
+
+def encode_polarity(reviews: Sequence[Review]) -> np.ndarray:
+    """Encode the gold review polarity as integers, for training a classifier.
+
+    Args:
+        reviews: Labelled reviews, e.g. `load_split("train")`.
+
+    Returns:
+        An int array of shape (len(reviews),): the index of the polarity in
+        POLARITIES (0 positive, 1 neutral, 2 negative), or -1 for a review
+        without a GENERAL label. Train on the rows where the code is not -1.
+        The class probabilities of the trained model are then in POLARITIES
+        order.
+
+    Raises:
+        ValueError: A review has its labels hidden.
+
+    Example:
+        >>> y = encode_polarity(train)                      # doctest: +SKIP
+        >>> clf.fit(X[y >= 0], y[y >= 0])                   # doctest: +SKIP
+    """
+    _check_labelled(reviews)
+    return np.array([-1 if r.polarity is None else POLARITIES.index(r.polarity) for r in reviews], dtype=int)
+
+
+def encode_aspects(reviews: Sequence[Review]) -> np.ndarray:
+    """Encode the gold aspect labels as one 4-state code per aspect.
+
+    Args:
+        reviews: Labelled reviews, e.g. `load_split("train")`.
+
+    Returns:
+        An int array of shape (len(reviews), 10), one column per aspect in
+        ASPECTS order. Each code is an index in ASPECT_STATES: 0 not
+        evaluated, 1 positive, 2 neutral, 3 negative. A model with one
+        4-class output per aspect trained on these codes outputs probabilities
+        of shape (n, 10, 4) in the order `to_predictions` expects.
+
+    Raises:
+        ValueError: A review has its labels hidden.
+
+    Example:
+        >>> encode_aspects([review_with_camera_negative])   # doctest: +SKIP
+        array([[0, 3, 0, 0, 0, 0, 0, 0, 0, 0]])
+    """
+    _check_labelled(reviews)
+    codes = np.zeros((len(reviews), len(ASPECTS)), dtype=int)
+    for i, review in enumerate(reviews):
+        for aspect, polarity in review.aspects.items():
+            codes[i, ASPECTS.index(aspect)] = ASPECT_STATES.index(polarity)
+    return codes
+
+
+def _check_labelled(reviews: Sequence[Review]) -> None:
+    if any(r.aspects is None for r in reviews):
+        raise ValueError("reviews must keep their labels; encode the training split, not hidden reviews")

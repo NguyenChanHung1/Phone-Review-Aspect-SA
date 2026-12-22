@@ -14,7 +14,7 @@ Review polarity:   positive
 Aspect sentiment:  DESIGN#Positive, BATTERY#Positive, CAMERA#Negative, PRICE#Negative
 ```
 
-**Status:** work in progress. The data scripts work; the methods and the scoring script are not implemented yet.
+**Status:** work in progress. Data loading, scoring and the runner work; the majority-class baseline is the only method so far.
 
 ## Methods
 
@@ -41,6 +41,8 @@ Every method is scored on the official test split of [UIT-ViSFD](data/README.md)
 
 Macro-F1 is the main metric because the classes are imbalanced: only 12% of aspect and polarity pairs are neutral.
 
+Methods that output probabilities are also scored with macro PR-AUC for review polarity and aspect detection, automatically (see [Adding a method](#adding-a-method)). PR-AUC needs no threshold, so it separates how well a method ranks reviews from how well it picks a threshold. To compute it by hand, call `phone_aspect_sa.metrics.pr_auc(gold, polarity_proba=..., aspect_proba=...)`.
+
 ## Repository layout
 
 ```
@@ -48,11 +50,14 @@ src/phone_aspect_sa/      the Python package
 scripts/
   download_data.py        download UIT-ViSFD into data/raw/ and check it
   build_manifest.py       write or check data/manifest.json
-  evaluate.py             score a prediction file (not implemented yet)
+  run.py                  fit a method, predict a split, score and save it
+  evaluate.py             score a prediction file
 data/
   raw/                    the dataset files, not tracked by git
   manifest.json           checksums and statistics of the dataset files
   README.md               dataset description
+results/                  scores of every run, tracked by git
+outputs/                  prediction files, not tracked by git
 tests/
 ```
 
@@ -75,8 +80,58 @@ To add a dependency, run `uv add <package>` and commit the updated `uv.lock` wit
 ## Conventions
 
 - **Tune on dev, score on test once.** Hyperparameters, models and prompts are chosen on the dev split. Each final model is scored on the test split once.
+- **Tune on aspect and polarity macro-F1.** Methods that predict review polarity only tune on review polarity macro-F1.
 - **The input is the review text only.** No method reads the star rating, except the star-rating baseline.
 - **Do not edit `data/raw/`.** All preprocessing happens in code.
+
+## Adding a method
+
+1. Add a module to `src/phone_aspect_sa/methods/` with a subclass of `BaseMethod`. [`methods/majority.py`](src/phone_aspect_sa/methods/majority.py) is the smallest example.
+2. Give it a unique `name`, take hyperparameters as keyword arguments of `__init__` and store each under the same attribute name, as in scikit-learn.
+3. Implement `predict`, and `fit` if the method learns anything. `predict` returns its output for the reviews, in order, in one of two forms (below).
+4. `preprocess` applies the shared normalization in [`preprocess.py`](src/phone_aspect_sa/preprocess.py) by default (NFC, lowercase, emoji as tokens, common abbreviations expanded). Override it to return the raw text if the model has its own tokenizer, or to segment words.
+
+**Labels.** A list with one `Prediction` per review, always with a polarity; `aspects` is set for every review or for none. For methods without probabilities, such as the majority class or LLM prompting.
+
+**Probabilities.** A dict of arrays. The runner turns it into predictions (most probable polarity; an aspect is predicted when its most probable state is not "none") and adds PR-AUC to the scores:
+
+```python
+from phone_aspect_sa.labels import encode_aspects, encode_polarity
+
+def fit(self, train, dev=None):
+    y_pol = encode_polarity(train)    # (n,) 0 positive, 1 neutral, 2 negative, -1 no GENERAL label
+    y_asp = encode_aspects(train)     # (n, 10) per aspect: 0 none, 1 positive, 2 neutral, 3 negative
+    ...
+
+def predict(self, reviews):
+    return {
+        "polarity": P_pol,                            # (n, 3) probabilities
+        "polarity_labels": self.polarity_clf_.classes_,   # the polarity of each column
+        "aspects": P_asp,                             # (n, 10, 4), optional
+        "aspect_threshold": 0.4,                      # optional, on 1 - P(none), e.g. tuned on dev
+    }
+```
+
+- `polarity_labels` is required because scikit-learn orders `classes_` alphabetically (negative, neutral, positive). Pass `clf.classes_`, or `POLARITIES` for a PyTorch model trained on `encode_polarity` codes.
+- `aspects` follows the order of `encode_aspects`: aspects as in `ASPECTS`, states as in `ASPECT_STATES`.
+- Pass probabilities, not logits, and keep the rows in the order of `reviews` (no shuffling at prediction time). Wrong shapes, values outside [0, 1] and rows that do not sum to 1 stop the run with a message saying how to fix them.
+- To score dev inside `fit`, for example for early stopping, call `metrics.score(dev, self.predictions(dev))`: `predictions` turns either form into `Prediction` objects.
+
+`tests/test_methods_contract.py` checks every method automatically: class attributes, a default for every hyperparameter, a JSON-serializable config, and an end-to-end run on a 4-review copy of the dataset. Set a class attribute `smoke_config` to a dict of small hyperparameters for that run, or to `None` to skip it (for example when the method needs a GPU).
+
+The runner finds the method by name; no registration step is needed:
+
+```
+uv run python scripts/run.py --list
+uv run python scripts/run.py --method majority                       # score on dev
+uv run python scripts/run.py --method my-method --set lr=2e-5 --seed 0 1 2
+uv run python scripts/run.py --method my-method --fraction 0.1      # fit on 10% of train
+uv run python scripts/run.py --method my-method --config best.json --split test --final
+```
+
+Each run writes its predictions to `outputs/<method>/<run_id>/<split>.jsonl` and its scores to `results/<method>/<run_id>/<split>.json`. The run id is a hash of the hyperparameters plus the seed, so rerunning the same config overwrites the earlier files. Scoring the test split needs `--final` and is logged in `results/test_log.jsonl`.
+
+For learning curves, `--fraction` fits on a stratified share of the training split. The subsets are fixed and nested (1% ⊂ 10% ⊂ 25% ⊂ 50%), so every method trains on the same reviews at each size.
 
 ## Contributing
 

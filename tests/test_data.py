@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from phone_aspect_sa.data import DATA_DIR_ENV, SPLITS, Review, data_dir, load_split
+from phone_aspect_sa.data import DATA_DIR_ENV, SPLITS, Review, data_dir, load_split, train_subset
 from phone_aspect_sa.labels import ASPECTS, POLARITIES
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -84,3 +84,39 @@ def test_rejects_bad_file(tmp_path):
     (tmp_path / "Dev.csv").write_text("index,comment,n_star,label\n0,ok,7,{CAMERA#Positive};\n", encoding="utf-8")
     with pytest.raises(ValueError):
         load_split("dev", tmp_path)
+
+
+def synthetic_train():
+    """1,000 reviews: 600 positive, 250 negative, 50 neutral, 100 without GENERAL."""
+    counts = {"positive": 600, "negative": 250, "neutral": 50, None: 100}
+    labels = [{"GENERAL": p} if p else {"CAMERA": "positive"} for p, n in counts.items() for _ in range(n)]
+    return [Review(f"train-{i:05d}", "x", 5, aspects, False) for i, aspects in enumerate(labels)]
+
+
+def test_train_subset_sizes_and_strata():
+    train = synthetic_train()
+    subset = train_subset(train, 0.1)
+    assert Counter(r.polarity for r in subset) == {"positive": 60, "negative": 25, "neutral": 5, None: 10}
+    # Every group keeps at least one review.
+    assert Counter(r.polarity for r in train_subset(train, 0.001)) == {"positive": 1, "negative": 1, "neutral": 1, None: 1}
+    assert train_subset(train, 1.0) == train
+
+
+def test_train_subset_nested_ordered_deterministic():
+    train = synthetic_train()
+    position = {r.id: i for i, r in enumerate(train)}
+    previous = set()
+    for fraction in (0.01, 0.1, 0.25, 0.5):
+        subset = train_subset(train, fraction)
+        ids = [r.id for r in subset]
+        assert ids == sorted(ids, key=position.get)
+        assert previous <= set(ids)
+        assert subset == train_subset(train, fraction)
+        previous = set(ids)
+    assert train_subset(train, 0.1, seed=1) != train_subset(train, 0.1)
+
+
+@pytest.mark.parametrize("fraction", [0, -0.1, 1.5])
+def test_train_subset_bad_fraction(fraction):
+    with pytest.raises(ValueError):
+        train_subset(synthetic_train(), fraction)

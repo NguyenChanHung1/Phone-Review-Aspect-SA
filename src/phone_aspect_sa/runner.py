@@ -28,7 +28,7 @@ import numpy as np
 
 from . import methods as _methods_package
 from .base import BaseMethod, get_method
-from .data import Review, load_split
+from .data import Review, load_split, train_subset
 from .metrics import score
 from .predictions import Prediction, PredictionError, validate, write_jsonl
 
@@ -62,20 +62,22 @@ def set_seed(seed: int) -> None:
         torch.cuda.manual_seed_all(seed)
 
 
-def make_run_id(seed: int, config: Mapping) -> str:
-    """Build a run id from the config and the seed.
+def make_run_id(seed: int, config: Mapping, fraction: float = 1.0) -> str:
+    """Build a run id from the config, the train fraction and the seed.
 
     Args:
         seed: The run's seed.
         config: Hyperparameters other than the seed.
+        fraction: Share of the training split used.
 
     Returns:
-        "<8 hex digits of the config hash>-seed<seed>", e.g. "3f2a9c1b-seed0".
-        The same config and seed always give the same id, so rerunning
-        overwrites the earlier files.
+        "<8 hex digits of the config hash>-seed<seed>", e.g. "3f2a9c1b-seed0",
+        or "3f2a9c1b-f0.1-seed0" when fraction is below 1. The same inputs
+        always give the same id, so rerunning overwrites the earlier files.
     """
     blob = json.dumps(dict(config), sort_keys=True, default=str)
-    return f"{hashlib.sha256(blob.encode()).hexdigest()[:8]}-seed{seed}"
+    part = f"-f{fraction:g}" if fraction < 1 else ""
+    return f"{hashlib.sha256(blob.encode()).hexdigest()[:8]}{part}-seed{seed}"
 
 
 def hide(reviews: Sequence[Review], keep_labels: bool, keep_star: bool) -> list[Review]:
@@ -139,6 +141,7 @@ def run(
     seed: int = 0,
     config: Mapping | None = None,
     final: bool = False,
+    fraction: float = 1.0,
     run_id: str | None = None,
     outputs_dir: Path = OUTPUTS_DIR,
     results_dir: Path = RESULTS_DIR,
@@ -152,20 +155,24 @@ def run(
         seed: Random seed; also passed to the method.
         config: Hyperparameters passed to the method's `__init__`.
         final: Required to score the test split. Use it once per final model.
+        fraction: Share of the training split to fit on, for learning curves;
+            see `data.train_subset`. Dev is always passed whole.
         run_id: Name of the run's folder. Defaults to `make_run_id`.
         outputs_dir: Root for prediction files.
         results_dir: Root for result files and the test log.
 
     Returns:
-        The saved result: method name, run id, split, config, data sizes,
-        polarity source, git state, timings, file paths and the `scores` dict
-        of `metrics.score`.
+        The saved result: method name, run id, split, config, train
+        fraction and size, polarity source, git state, timings, file paths
+        and the `scores` dict of `metrics.score`.
 
     Raises:
         SplitLockedError: split is "test" and final is False.
+        ValueError: split is unknown, or fraction is not in (0, 1].
         KeyError: The method name is not registered.
         PredictionError: The method's predictions do not cover the split in
-            order, or use unknown labels.
+            order or use unknown labels, or its probabilities fail the checks
+            of `predictions.to_predictions`.
     """
     if split not in ("dev", "test"):
         raise ValueError(f"split must be 'dev' or 'test', not {split!r}")
@@ -180,9 +187,10 @@ def run(
     cls = type(instance)
     config = instance.get_config()
     seed = config.get("seed", seed)
-    run_id = run_id or make_run_id(seed, {k: v for k, v in config.items() if k != "seed"})
+    run_id = run_id or make_run_id(seed, {k: v for k, v in config.items() if k != "seed"}, fraction)
 
-    train, dev = load_split("train"), load_split("dev")
+    train = train_subset(load_split("train"), fraction)
+    dev = load_split("dev")
     gold = dev if split == "dev" else load_split("test")
 
     set_seed(seed)
@@ -192,7 +200,7 @@ def run(
 
     inputs = hide(gold, False, cls.uses_star)
     started = time.perf_counter()
-    preds = instance.predict(inputs)
+    preds = instance.predictions(inputs)
     predict_seconds = time.perf_counter() - started
     check_order(preds, inputs)
 
@@ -209,6 +217,7 @@ def run(
         "config": config,
         "polarity_source": cls.polarity_source,
         "uses_star": cls.uses_star,
+        "train_fraction": fraction,
         "train_size": len(train),
         "created": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "git": git_state(),
@@ -226,6 +235,7 @@ def run(
                 "method": cls.name,
                 "run_id": run_id,
                 "config": config,
+                "train_fraction": fraction,
                 "git": result["git"],
                 "headline": scores["headline"],
             },

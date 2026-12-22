@@ -37,6 +37,19 @@ class StarReader(Recorder):
     uses_star = True
 
 
+class Probabilistic(BaseMethod):
+    """Returns probabilities: positive for the first half of the reviews."""
+
+    name = "test-probabilistic"
+    polarity_source = "probabilities"
+
+    def predict(self, reviews):
+        n = len(reviews)
+        polarity = np.array([[0.8, 0.1, 0.1] if i < n / 2 else [0.1, 0.1, 0.8] for i in range(n)])
+        aspects = np.tile([0.25, 0.25, 0.25, 0.25], (n, 10, 1))
+        return {"polarity": polarity, "polarity_labels": ["positive", "neutral", "negative"], "aspects": aspects}
+
+
 def run_tiny(tmp_path, method, **kwargs):
     return run(method, outputs_dir=tmp_path / "outputs", results_dir=tmp_path / "results", **kwargs)
 
@@ -102,3 +115,31 @@ def test_bad_predictions_rejected(tiny_data, tmp_path, config):
 def test_unknown_split(tiny_data, tmp_path):
     with pytest.raises(ValueError):
         run_tiny(tmp_path, "test-recorder", split="train")
+
+
+def test_fraction(tiny_data, tmp_path):
+    method = Recorder()
+    result = run_tiny(tmp_path, method, fraction=0.5)
+    # Each GENERAL group of the tiny train split keeps at least one review.
+    assert result["train_fraction"] == 0.5 and result["train_size"] == len(method.seen_train) == 4
+    assert len(method.seen_dev) == 4
+    assert result["run_id"] == make_run_id(0, {"shuffle": False, "drop_one": False}, 0.5)
+    assert "-f0.5-seed0" in result["run_id"]
+    assert make_run_id(0, {}) == make_run_id(0, {}, 1.0) and "-f" not in make_run_id(0, {})
+
+
+def test_bad_fraction(tiny_data, tmp_path):
+    with pytest.raises(ValueError):
+        run_tiny(tmp_path, "test-recorder", fraction=0)
+    assert not (tmp_path / "results").exists()
+
+
+def test_probabilities_give_pr_auc(tiny_data, tmp_path):
+    result = run_tiny(tmp_path, "test-probabilistic")
+    h = result["scores"]["headline"]
+    assert h["polarity_pr_auc"] is not None and h["aspect_pr_auc"] is not None
+    line = json.loads(open(result["predictions_file"], encoding="utf-8").readline())
+    assert set(line) == {"id", "polarity", "aspects", "polarity_scores", "aspect_scores"}
+
+    plain = run_tiny(tmp_path, "test-recorder")
+    assert plain["scores"]["pr_auc"] is None and plain["scores"]["headline"]["polarity_pr_auc"] is None
