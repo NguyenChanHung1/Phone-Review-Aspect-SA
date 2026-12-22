@@ -12,6 +12,7 @@ from phone_aspect_sa.methods.llm_prompting.prompts import (
     direct_messages,
     format_labels,
     label_schema,
+    parse_labels,
     select_examples,
     three_hop_messages,
 )
@@ -43,6 +44,32 @@ def test_format_labels_fills_missing_aspects_with_none():
     assert list(answer) == list(ASPECTS)
     assert answer["CAMERA"] == "negative" and answer["GENERAL"] == "positive"
     assert sum(v == NONE for v in answer.values()) == len(ASPECTS) - 2
+
+
+def test_parse_labels_reads_format_labels():
+    labels = {"CAMERA": "negative", "SER&ACC": "positive", "GENERAL": "neutral"}
+    assert parse_labels(format_labels(labels)) == labels
+
+
+@pytest.mark.parametrize(
+    ("answer", "expected"),
+    [
+        ('{"GENERAL": "positive"}', {"GENERAL": "positive"}),
+        ('```json\n{"GENERAL": "positive"}\n```', {"GENERAL": "positive"}),
+        ('<think>{"GENERAL": "negative"}</think>\n{"GENERAL": "positive"}', {"GENERAL": "positive"}),
+        ('Answer: {"general": " Positive ", "ser&acc": "NEGATIVE"}.', {"GENERAL": "positive", "SER&ACC": "negative"}),
+        ('{"GENERAL": "mixed", "SOUND": "positive", "PRICE": null}', {}),
+        ('{"SCREEN": "none"}', {}),
+        ("{}", {}),
+    ],
+)
+def test_parse_labels(answer, expected):
+    assert parse_labels(answer) == expected
+
+
+@pytest.mark.parametrize("answer", ["", "positive", '{"GENERAL": "positive"', '["GENERAL"]', "{not json}"])
+def test_parse_labels_without_json_object(answer):
+    assert parse_labels(answer) is None
 
 
 def test_system_messages_describe_every_aspect():

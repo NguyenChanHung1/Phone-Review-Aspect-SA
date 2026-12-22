@@ -16,6 +16,7 @@ Instructions are in English; review text stays in Vietnamese.
 from __future__ import annotations
 
 import json
+import re
 from collections import Counter
 from collections.abc import Mapping, Sequence
 
@@ -107,6 +108,43 @@ def format_labels(aspects: Mapping[str, str]) -> str:
     '{"SCREEN": "none", "CAMERA": "negative", "FEATU'
     """
     return json.dumps({aspect: aspects.get(aspect, NONE) for aspect in ASPECTS}, ensure_ascii=False)
+
+
+def parse_labels(answer: str) -> dict[str, str] | None:
+    """Read the model's JSON answer as aspect labels.
+
+    Text around the JSON object, such as a ```json fence or a <think> block,
+    is ignored. Aspect names match case-insensitively; unknown aspects, and
+    states other than the 3 polarities, count as none.
+
+    >>> parse_labels('```json\\n{"camera": "Negative", "PRICE": "none"}\\n```')
+    {'CAMERA': 'negative'}
+
+    Returns:
+        The polarity of each aspect the answer marks, or None when the answer
+        holds no JSON object.
+    """
+    answer = _THINK.sub("", answer)
+    start, end = answer.find("{"), answer.rfind("}")
+    if start < 0 or end < start:
+        return None
+    try:
+        data = json.loads(answer[start : end + 1])
+    except json.JSONDecodeError:
+        return None
+    if not isinstance(data, dict):
+        return None
+    labels = {}
+    for key, value in data.items():
+        aspect = _ASPECT_NAMES.get(str(key).strip().upper())
+        state = value.strip().lower() if isinstance(value, str) else None
+        if aspect and state in POLARITIES:
+            labels[aspect] = state
+    return labels
+
+
+_THINK = re.compile(r"<think>.*?</think>", re.DOTALL)
+_ASPECT_NAMES = {aspect.upper(): aspect for aspect in ASPECTS}
 
 
 def _review(text: str) -> str:

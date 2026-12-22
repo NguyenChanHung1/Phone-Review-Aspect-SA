@@ -2,6 +2,7 @@
 an OpenAI-compatible API.
 
 Modules:
-    prompts: prompt text of the zero-shot, few-shot and three-hop styles, and
-        the choice of few-shot examples.
+    prompts: prompt text of the zero-shot, few-shot and three-hop styles, the
+        choice of few-shot examples, and the parser of the model's answer.
+    client: calls to the server, with a response cache.
 """
