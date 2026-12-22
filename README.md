@@ -41,6 +41,8 @@ Every method is scored on the official test split of [UIT-ViSFD](data/README.md)
 
 Macro-F1 is the main metric because the classes are imbalanced: only 12% of aspect and polarity pairs are neutral.
 
+Methods that output probabilities can also report macro PR-AUC for review polarity and aspect detection with `phone_aspect_sa.metrics.pr_auc(gold, polarity_proba=..., aspect_proba=...)`. It needs no threshold, so it separates how well a method ranks reviews from how well it picks a threshold.
+
 ## Repository layout
 
 ```

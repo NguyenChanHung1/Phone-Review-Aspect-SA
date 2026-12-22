@@ -10,6 +10,9 @@
 Every average is over the full label set, so a label with no gold example and
 no prediction counts as F1 = 0. On the official dev and test splits every
 label has at least one gold example, so this never happens there.
+
+`pr_auc` adds a threshold-free score for methods that output probabilities:
+macro PR-AUC (average precision) for review polarity and aspect detection.
 """
 
 from __future__ import annotations
@@ -17,7 +20,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 
 import numpy as np
-from sklearn.metrics import confusion_matrix, precision_recall_fscore_support
+from sklearn.metrics import average_precision_score, confusion_matrix, precision_recall_fscore_support
 
 from .data import Review
 from .labels import ASPECTS, POLARITIES
@@ -76,6 +79,64 @@ def score(gold: Sequence[Review], preds: Sequence[Prediction]) -> dict:
         result["aspect_detection"] = _score_aspect_detection(gold, ordered)
         result["aspect_polarity"] = _score_aspect_polarity(gold, ordered)
     result["headline"] = headline(result)
+    return result
+
+
+def pr_auc(gold: Sequence[Review], polarity_proba=None, aspect_proba=None) -> dict:
+    """Macro PR-AUC of predicted probabilities, for methods that have them.
+
+    PR-AUC is computed as average precision, one class against the rest, then
+    averaged over classes. Unlike F1 it needs no threshold: it measures how
+    well the scores rank the gold examples above the others. A random ranking
+    scores about the share of gold examples in that class (e.g. 0.02 for a
+    rare aspect), not 0.5 as with ROC-AUC, which suits imbalanced labels.
+
+    Args:
+        gold: Reviews with their labels, in the same order as the rows of the
+            arrays, e.g. `load_split("dev")`.
+        polarity_proba: Array-like of shape (len(gold), 3): the score of each
+            polarity for each review, columns in POLARITIES order (positive,
+            neutral, negative). Probabilities are typical, but any score where
+            higher means more likely works. Rows of reviews without a gold
+            GENERAL label are ignored. None to skip.
+        aspect_proba: Array-like of shape (len(gold), 10): the probability
+            that each review mentions each aspect, columns in ASPECTS order.
+            None to skip.
+
+    Returns:
+        A JSON-ready dict:
+
+        - "polarity": None if polarity_proba is None, else {"n": reviews
+          scored, "macro_pr_auc": float, "per_class": {polarity: float}}.
+        - "aspect_detection": None if aspect_proba is None, else
+          {"macro_pr_auc": float, "per_aspect": {aspect: float}}.
+
+        A class with no gold example gets None and is left out of the mean.
+
+    Raises:
+        ValueError: A gold review has its labels hidden, or an array has the
+            wrong shape or a value that is not a finite number.
+
+    Example:
+        >>> clf.fit(X_train, y_train)                        # doctest: +SKIP
+        >>> pr_auc(dev, polarity_proba=clf.predict_proba(X_dev))  # doctest: +SKIP
+    """
+    if any(r.aspects is None for r in gold):
+        raise ValueError("gold reviews must keep their labels")
+    result = {"polarity": None, "aspect_detection": None}
+
+    if polarity_proba is not None:
+        scores = _check_scores(polarity_proba, len(gold), len(POLARITIES), "polarity_proba")
+        rows = [i for i, r in enumerate(gold) if r.polarity is not None]
+        y = np.array([[gold[i].polarity == p for p in POLARITIES] for i in rows], dtype=int).reshape(-1, len(POLARITIES))
+        per_class = _average_precision(y, scores[rows], POLARITIES)
+        result["polarity"] = {"n": len(rows), "macro_pr_auc": _mean(per_class), "per_class": per_class}
+
+    if aspect_proba is not None:
+        scores = _check_scores(aspect_proba, len(gold), len(ASPECTS), "aspect_proba")
+        y = np.array([[a in r.aspects for a in ASPECTS] for r in gold], dtype=int).reshape(-1, len(ASPECTS))
+        per_aspect = _average_precision(y, scores, ASPECTS)
+        result["aspect_detection"] = {"macro_pr_auc": _mean(per_aspect), "per_aspect": per_aspect}
     return result
 
 
@@ -182,3 +243,28 @@ def _per_label(labels, precision, recall, f1, support) -> dict:
         label: {"precision": float(p), "recall": float(r), "f1": float(f), "support": int(s)}
         for label, p, r, f, s in zip(labels, precision, recall, f1, support)
     }
+
+
+
+def _check_scores(values, n_rows: int, n_cols: int, name: str) -> np.ndarray:
+    try:
+        scores = np.asarray(values, dtype=float)
+    except (TypeError, ValueError):
+        raise ValueError(f"{name} must be numbers") from None
+    if scores.shape != (n_rows, n_cols):
+        raise ValueError(f"{name} has shape {scores.shape}, expected ({n_rows}, {n_cols})")
+    if not np.isfinite(scores).all():
+        raise ValueError(f"{name} has NaN or infinite values")
+    return scores
+
+
+def _average_precision(y: np.ndarray, scores: np.ndarray, labels) -> dict:
+    return {
+        label: float(average_precision_score(y[:, j], scores[:, j])) if y[:, j].any() else None
+        for j, label in enumerate(labels)
+    }
+
+
+def _mean(values: dict) -> float | None:
+    defined = [v for v in values.values() if v is not None]
+    return float(np.mean(defined)) if defined else None

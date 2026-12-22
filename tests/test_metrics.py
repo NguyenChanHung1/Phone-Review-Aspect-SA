@@ -1,10 +1,11 @@
 from collections import Counter
 
+import numpy as np
 import pytest
 
 from phone_aspect_sa.data import Review, data_dir, load_split
 from phone_aspect_sa.labels import ASPECTS, POLARITIES
-from phone_aspect_sa.metrics import PAIR_LABELS, score
+from phone_aspect_sa.metrics import PAIR_LABELS, pr_auc, score
 from phone_aspect_sa.predictions import Prediction, PredictionError
 
 needs_data = pytest.mark.skipif(
@@ -132,3 +133,65 @@ def test_two_step_majority_aspects(test_split):
     assert h["aspect_macro_f1"] == pytest.approx(0.146, abs=5e-4)
     assert h["pair_macro_f1"] == pytest.approx(0.035, abs=5e-4)
     assert h["pair_micro_f1"] == pytest.approx(0.288, abs=5e-4)
+
+
+def pr_auc_reviews():
+    return [
+        Review("r1", "", aspects={"GENERAL": "positive", "BATTERY": "positive"}),
+        Review("r2", "", aspects={"CAMERA": "negative"}),  # no GENERAL: left out of polarity
+        Review("r3", "", aspects={"GENERAL": "neutral"}),
+        Review("r4", "", aspects={"GENERAL": "negative", "BATTERY": "negative"}),
+    ]
+
+
+def test_pr_auc_polarity_hand_computed():
+    proba = [
+        [0.5, 0.3, 0.2],  # r1, gold positive: ranked last of 3 for positive
+        [0.9, 0.0, 0.1],  # r2, ignored
+        [0.8, 0.1, 0.1],  # r3, gold neutral
+        [0.6, 0.0, 0.4],  # r4, gold negative
+    ]
+    result = pr_auc(pr_auc_reviews(), polarity_proba=proba)
+    assert result["aspect_detection"] is None
+    pol = result["polarity"]
+    assert pol["n"] == 3
+    # Average precision = precision at the rank of the single gold example.
+    # positive: r1 (0.5) is ranked 3rd after r3 (0.8) and r4 (0.6) -> 1/3.
+    # neutral: r3 (0.1) is ranked 2nd after r1 (0.3) -> 1/2.
+    # negative: r4 (0.4) is ranked 1st -> 1.
+    assert pol["per_class"] == pytest.approx({"positive": 1 / 3, "neutral": 1 / 2, "negative": 1.0})
+    assert pol["macro_pr_auc"] == pytest.approx((1 / 3 + 1 / 2 + 1) / 3)
+
+
+def test_pr_auc_aspects():
+    reviews = pr_auc_reviews()
+    y = np.array([[a in r.aspects for a in ASPECTS] for r in reviews], dtype=float)
+    result = pr_auc(reviews, aspect_proba=y)
+    per_aspect = result["aspect_detection"]["per_aspect"]
+    # Aspects with a gold example are ranked perfectly; the others have no gold example.
+    assert {a for a, v in per_aspect.items() if v is not None} == {"BATTERY", "CAMERA", "GENERAL"}
+    assert all(v == 1.0 for v in per_aspect.values() if v is not None)
+    assert result["aspect_detection"]["macro_pr_auc"] == 1.0
+
+    # A constant score ranks at random: average precision equals the share of gold examples.
+    flat = pr_auc(reviews, aspect_proba=np.full((4, len(ASPECTS)), 0.5))["aspect_detection"]["per_aspect"]
+    assert flat["GENERAL"] == pytest.approx(3 / 4) and flat["BATTERY"] == pytest.approx(2 / 4)
+
+
+@pytest.mark.parametrize(
+    "kwargs",
+    [
+        {"polarity_proba": np.zeros((4, 2))},
+        {"aspect_proba": np.zeros((3, 10))},
+        {"aspect_proba": np.full((4, 10), np.nan)},
+        {"polarity_proba": [["a", "b", "c"]] * 4},
+    ],
+)
+def test_pr_auc_rejects_bad_arrays(kwargs):
+    with pytest.raises(ValueError):
+        pr_auc(pr_auc_reviews(), **kwargs)
+
+
+def test_pr_auc_needs_gold_labels():
+    with pytest.raises(ValueError):
+        pr_auc([Review("r1", "")], polarity_proba=[[1, 0, 0]])
