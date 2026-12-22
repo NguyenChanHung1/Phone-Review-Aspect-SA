@@ -14,7 +14,7 @@ Review polarity:   positive
 Aspect sentiment:  DESIGN#Positive, BATTERY#Positive, CAMERA#Negative, PRICE#Negative
 ```
 
-**Status:** work in progress. The data scripts work; the methods and the scoring script are not implemented yet.
+**Status:** work in progress. Data loading, scoring and the runner work; the majority-class baseline is the only method so far.
 
 ## Methods
 
@@ -48,11 +48,14 @@ src/phone_aspect_sa/      the Python package
 scripts/
   download_data.py        download UIT-ViSFD into data/raw/ and check it
   build_manifest.py       write or check data/manifest.json
-  evaluate.py             score a prediction file (not implemented yet)
+  run.py                  fit a method, predict a split, score and save it
+  evaluate.py             score a prediction file
 data/
   raw/                    the dataset files, not tracked by git
   manifest.json           checksums and statistics of the dataset files
   README.md               dataset description
+results/                  scores of every run, tracked by git
+outputs/                  prediction files, not tracked by git
 tests/
 ```
 
@@ -75,8 +78,27 @@ To add a dependency, run `uv add <package>` and commit the updated `uv.lock` wit
 ## Conventions
 
 - **Tune on dev, score on test once.** Hyperparameters, models and prompts are chosen on the dev split. Each final model is scored on the test split once.
+- **Tune on aspect and polarity macro-F1.** Methods that predict review polarity only tune on review polarity macro-F1.
 - **The input is the review text only.** No method reads the star rating, except the star-rating baseline.
 - **Do not edit `data/raw/`.** All preprocessing happens in code.
+
+## Adding a method
+
+1. Add a module to `src/phone_aspect_sa/methods/` with a subclass of `BaseMethod`. [`methods/majority.py`](src/phone_aspect_sa/methods/majority.py) is the smallest example.
+2. Give it a unique `name`, take hyperparameters as keyword arguments of `__init__` and store each under the same attribute name, as in scikit-learn.
+3. Implement `predict`, and `fit` if the method learns anything. `predict` returns one `Prediction` per review, in order, always with a polarity. `aspects` is set for every review or for none.
+4. Override `preprocess` if the method needs a different input than the shared one.
+
+The runner finds the method by name; no registration step is needed:
+
+```
+uv run python scripts/run.py --list
+uv run python scripts/run.py --method majority                       # score on dev
+uv run python scripts/run.py --method my-method --set lr=2e-5 --seed 0 1 2
+uv run python scripts/run.py --method my-method --config best.json --split test --final
+```
+
+Each run writes its predictions to `outputs/<method>/<run_id>/<split>.jsonl` and its scores to `results/<method>/<run_id>/<split>.json`. The run id is a hash of the hyperparameters plus the seed, so rerunning the same config overwrites the earlier files. Scoring the test split needs `--final` and is logged in `results/test_log.jsonl`.
 
 ## Contributing
 
