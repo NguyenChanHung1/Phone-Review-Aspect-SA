@@ -4,6 +4,7 @@ Usage:
     uv run python scripts/run.py --list
     uv run python scripts/run.py --method majority
     uv run python scripts/run.py --method tfidf-logreg --set C=4 --seed 0 1 2
+    uv run python scripts/run.py --method tfidf-logreg --fraction 0.1
     uv run python scripts/run.py --method tfidf-logreg --config configs/best.json --split test --final
 
 Hyperparameters come from --config (a JSON object) and then --set KEY=VALUE,
@@ -12,7 +13,9 @@ otherwise as a plain string.
 
 Predictions go to outputs/<method>/<run_id>/ and scores to
 results/<method>/<run_id>/. Scoring the test split needs --final and is
-recorded in results/test_log.jsonl.
+recorded in results/test_log.jsonl. --fraction fits on a stratified share of
+the training split, the same reviews for every method (see
+phone_aspect_sa.data.train_subset).
 """
 
 from __future__ import annotations
@@ -41,6 +44,16 @@ def parse_set(items: list[str]) -> dict:
     return config
 
 
+def fraction_arg(value: str) -> float:
+    try:
+        fraction = float(value)
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"not a number: {value!r}") from None
+    if not 0 < fraction <= 1:
+        raise argparse.ArgumentTypeError(f"must be in (0, 1], got {value}")
+    return fraction
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--method", help="registered method name; see --list")
@@ -50,6 +63,7 @@ def main() -> None:
     parser.add_argument("--config", type=Path, help="JSON file with hyperparameters")
     parser.add_argument("--set", action="append", default=[], metavar="KEY=VALUE", help="hyperparameter, repeatable")
     parser.add_argument("--final", action="store_true", help="required to score the test split")
+    parser.add_argument("--fraction", type=fraction_arg, default=1.0, help="share of train to fit on (default: 1)")
     parser.add_argument("--run-id", help="folder name for this run (default: config hash and seed)")
     args = parser.parse_args()
 
@@ -71,10 +85,18 @@ def main() -> None:
 
     for seed in args.seed:
         try:
-            result = run(args.method, split=args.split, seed=seed, config=config, final=args.final, run_id=args.run_id)
+            result = run(
+                args.method,
+                split=args.split,
+                seed=seed,
+                config=config,
+                final=args.final,
+                fraction=args.fraction,
+                run_id=args.run_id,
+            )
         except (SplitLockedError, PredictionError, FileNotFoundError) as err:
             sys.exit(f"error: {err}")
-        print(f"{result['method']} {result['run_id']} on {result['split']}")
+        print(f"{result['method']} {result['run_id']} on {result['split']}, trained on {result['train_size']} reviews")
         print(format_summary(result["scores"]))
         print(f"  fit {result['seconds']['fit']}s, predict {result['seconds']['predict']}s")
         print(f"  results: results/{result['method']}/{result['run_id']}/{result['split']}.json\n")

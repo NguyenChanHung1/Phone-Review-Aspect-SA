@@ -102,3 +102,20 @@ def test_bad_predictions_rejected(tiny_data, tmp_path, config):
 def test_unknown_split(tiny_data, tmp_path):
     with pytest.raises(ValueError):
         run_tiny(tmp_path, "test-recorder", split="train")
+
+
+def test_fraction(tiny_data, tmp_path):
+    method = Recorder()
+    result = run_tiny(tmp_path, method, fraction=0.5)
+    # Each GENERAL group of the tiny train split keeps at least one review.
+    assert result["train_fraction"] == 0.5 and result["train_size"] == len(method.seen_train) == 4
+    assert len(method.seen_dev) == 4
+    assert result["run_id"] == make_run_id(0, {"shuffle": False, "drop_one": False}, 0.5)
+    assert "-f0.5-seed0" in result["run_id"]
+    assert make_run_id(0, {}) == make_run_id(0, {}, 1.0) and "-f" not in make_run_id(0, {})
+
+
+def test_bad_fraction(tiny_data, tmp_path):
+    with pytest.raises(ValueError):
+        run_tiny(tmp_path, "test-recorder", fraction=0)
+    assert not (tmp_path / "results").exists()

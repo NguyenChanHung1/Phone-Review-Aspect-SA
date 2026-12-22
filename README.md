@@ -95,10 +95,13 @@ The runner finds the method by name; no registration step is needed:
 uv run python scripts/run.py --list
 uv run python scripts/run.py --method majority                       # score on dev
 uv run python scripts/run.py --method my-method --set lr=2e-5 --seed 0 1 2
+uv run python scripts/run.py --method my-method --fraction 0.1      # fit on 10% of train
 uv run python scripts/run.py --method my-method --config best.json --split test --final
 ```
 
 Each run writes its predictions to `outputs/<method>/<run_id>/<split>.jsonl` and its scores to `results/<method>/<run_id>/<split>.json`. The run id is a hash of the hyperparameters plus the seed, so rerunning the same config overwrites the earlier files. Scoring the test split needs `--final` and is logged in `results/test_log.jsonl`.
+
+For learning curves, `--fraction` fits on a stratified share of the training split. The subsets are fixed and nested (1% ⊂ 10% ⊂ 25% ⊂ 50%), so every method trains on the same reviews at each size.
 
 ## Contributing
 
