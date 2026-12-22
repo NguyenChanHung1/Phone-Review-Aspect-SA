@@ -13,6 +13,8 @@ label has at least one gold example, so this never happens there.
 
 `pr_auc` adds a threshold-free score for methods that output probabilities:
 macro PR-AUC (average precision) for review polarity and aspect detection.
+`score` computes it automatically when the predictions carry
+`polarity_scores` or `aspect_scores`.
 """
 
 from __future__ import annotations
@@ -56,7 +58,9 @@ def score(gold: Sequence[Review], preds: Sequence[Prediction]) -> dict:
         - "aspect_polarity": None if the predictions have no aspects, else
           {"macro_f1": float, "micro_f1": float, "per_label": {label:
           precision, recall, f1, support}} over the 30 PAIR_LABELS.
-        - "headline": the five main numbers, see `headline`.
+        - "pr_auc": None if the predictions have no scores, else the result
+          of `pr_auc` on their polarity_scores and aspect_scores.
+        - "headline": the main numbers, see `headline`.
 
     Raises:
         ValueError: A gold review has its labels hidden.
@@ -74,12 +78,25 @@ def score(gold: Sequence[Review], preds: Sequence[Prediction]) -> dict:
         "polarity": _score_polarity(gold, ordered),
         "aspect_detection": None,
         "aspect_polarity": None,
+        "pr_auc": None,
     }
     if ordered and ordered[0].aspects is not None:
         result["aspect_detection"] = _score_aspect_detection(gold, ordered)
         result["aspect_polarity"] = _score_aspect_polarity(gold, ordered)
+    if ordered and (ordered[0].polarity_scores is not None or ordered[0].aspect_scores is not None):
+        result["pr_auc"] = pr_auc(gold, *_score_arrays(ordered))
     result["headline"] = headline(result)
     return result
+
+
+def _score_arrays(preds: Sequence[Prediction]) -> tuple:
+    """Stack the scores of predictions into (n, 3) and (n, 10) arrays, or None."""
+    polarity = aspects = None
+    if preds[0].polarity_scores is not None:
+        polarity = [[p.polarity_scores[c] for c in POLARITIES] for p in preds]
+    if preds[0].aspect_scores is not None:
+        aspects = [[p.aspect_scores[a] for a in ASPECTS] for p in preds]
+    return polarity, aspects
 
 
 def pr_auc(gold: Sequence[Review], polarity_proba=None, aspect_proba=None) -> dict:
@@ -148,16 +165,22 @@ def headline(result: dict) -> dict:
 
     Returns:
         {"polarity_macro_f1", "polarity_accuracy", "aspect_macro_f1",
-        "pair_macro_f1", "pair_micro_f1"} mapped to floats. The last three are
-        None for methods that do not predict aspects.
+        "pair_macro_f1", "pair_micro_f1", "polarity_pr_auc",
+        "aspect_pr_auc"} mapped to floats. The aspect numbers are None for
+        methods that do not predict aspects, and the PR-AUC numbers are None
+        for methods without probabilities.
     """
     detection, pairs = result["aspect_detection"], result["aspect_polarity"]
+    curves = result.get("pr_auc") or {}
+    pol_curve, asp_curve = curves.get("polarity"), curves.get("aspect_detection")
     return {
         "polarity_macro_f1": result["polarity"]["macro_f1"],
         "polarity_accuracy": result["polarity"]["accuracy"],
         "aspect_macro_f1": detection and detection["macro_f1"],
         "pair_macro_f1": pairs and pairs["macro_f1"],
         "pair_micro_f1": pairs and pairs["micro_f1"],
+        "polarity_pr_auc": pol_curve and pol_curve["macro_pr_auc"],
+        "aspect_pr_auc": asp_curve and asp_curve["macro_pr_auc"],
     }
 
 
@@ -168,22 +191,24 @@ def format_summary(result: dict) -> str:
         result: The dict returned by `score`.
 
     Returns:
-        Four lines: the number of reviews scored, then one line per task.
-        "n/a" stands for a score that was not computed.
+        Four lines: the number of reviews scored, then one line per task,
+        plus a PR-AUC line for methods with probabilities. "n/a" stands for
+        a score that was not computed.
     """
 
     def fmt(value):
         return "  n/a" if value is None else f"{value:.3f}"
 
     h = result["headline"]
-    return "\n".join(
-        [
-            f"Reviews scored: {result['n_reviews']} ({result['polarity']['n']} with a gold review polarity)",
-            f"  Review polarity      macro-F1 {fmt(h['polarity_macro_f1'])}   accuracy {fmt(h['polarity_accuracy'])}",
-            f"  Aspect detection     macro-F1 {fmt(h['aspect_macro_f1'])}",
-            f"  Aspect and polarity  macro-F1 {fmt(h['pair_macro_f1'])}   micro-F1 {fmt(h['pair_micro_f1'])}",
-        ]
-    )
+    lines = [
+        f"Reviews scored: {result['n_reviews']} ({result['polarity']['n']} with a gold review polarity)",
+        f"  Review polarity      macro-F1 {fmt(h['polarity_macro_f1'])}   accuracy {fmt(h['polarity_accuracy'])}",
+        f"  Aspect detection     macro-F1 {fmt(h['aspect_macro_f1'])}",
+        f"  Aspect and polarity  macro-F1 {fmt(h['pair_macro_f1'])}   micro-F1 {fmt(h['pair_micro_f1'])}",
+    ]
+    if result.get("pr_auc"):
+        lines.append(f"  Macro PR-AUC         polarity {fmt(h['polarity_pr_auc'])}   aspect detection {fmt(h['aspect_pr_auc'])}")
+    return "\n".join(lines)
 
 
 def _score_polarity(gold: Sequence[Review], preds: Sequence[Prediction]) -> dict:

@@ -1,8 +1,10 @@
+import numpy as np
 import pytest
 
 from phone_aspect_sa.base import BaseMethod, available_methods, get_method
 from phone_aspect_sa.data import Review
-from phone_aspect_sa.predictions import Prediction
+from phone_aspect_sa.labels import ASPECTS
+from phone_aspect_sa.predictions import Prediction, PredictionError
 
 
 class Constant(BaseMethod):
@@ -73,3 +75,53 @@ def test_config_needs_attributes():
 
     with pytest.raises(AttributeError, match="C"):
         Forgetful().get_config()
+
+
+class Returns(BaseMethod):
+    """Unregistered: predict returns whatever it was given."""
+
+    def __init__(self, seed: int = 0, output=None):
+        super().__init__(seed)
+        self.output = output
+
+    def predict(self, reviews):
+        return self.output
+
+
+TWO = [Review(id="a", text="x"), Review(id="b", text="y")]
+
+
+def test_predictions_passes_labels_through():
+    labels = [Prediction("a", "positive"), Prediction("b", "negative")]
+    assert Returns(output=labels).predictions(TWO) == labels
+    assert Returns(output=tuple(labels)).predictions(TWO) == labels
+
+
+def test_predictions_converts_probabilities():
+    aspects = np.tile([0.9, 0.05, 0.03, 0.02], (2, len(ASPECTS), 1))
+    aspects[1, ASPECTS.index("BATTERY")] = [0.1, 0.8, 0.05, 0.05]
+    output = {
+        "polarity": [[0.1, 0.2, 0.7], [0.6, 0.3, 0.1]],
+        "polarity_labels": ["negative", "neutral", "positive"],
+        "aspects": aspects,
+    }
+    preds = Returns(output=output).predictions(TWO)
+    assert [p.polarity for p in preds] == ["positive", "negative"]
+    assert [dict(p.aspects) for p in preds] == [{}, {"BATTERY": "positive"}]
+    assert preds[1].aspect_scores["BATTERY"] == pytest.approx(0.9)
+    assert preds[0].polarity_scores["positive"] == pytest.approx(0.7)
+
+
+@pytest.mark.parametrize(
+    "output, message",
+    [
+        ({"polarity": [[1, 0, 0]] * 2}, "missing keys"),
+        ({"polarity": [[1, 0, 0]] * 2, "polarity_labels": ["positive", "neutral", "negative"], "extra": 1}, "unknown keys"),
+        ({"polarity": [[3.0, -1, 0]] * 2, "polarity_labels": ["positive", "neutral", "negative"]}, "logits"),
+        (None, "not NoneType"),
+        ("positive", "not str"),
+    ],
+)
+def test_predictions_rejects(output, message):
+    with pytest.raises(PredictionError, match=message):
+        Returns(output=output).predictions(TWO)

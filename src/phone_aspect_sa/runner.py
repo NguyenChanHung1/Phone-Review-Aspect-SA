@@ -171,7 +171,8 @@ def run(
         ValueError: split is unknown, or fraction is not in (0, 1].
         KeyError: The method name is not registered.
         PredictionError: The method's predictions do not cover the split in
-            order, or use unknown labels.
+            order or use unknown labels, or its probabilities fail the checks
+            of `predictions.to_predictions`.
     """
     if split not in ("dev", "test"):
         raise ValueError(f"split must be 'dev' or 'test', not {split!r}")
@@ -199,7 +200,7 @@ def run(
 
     inputs = hide(gold, False, cls.uses_star)
     started = time.perf_counter()
-    preds = instance.predict(inputs)
+    preds = instance.predictions(inputs)
     predict_seconds = time.perf_counter() - started
     check_order(preds, inputs)
 

@@ -41,7 +41,7 @@ Every method is scored on the official test split of [UIT-ViSFD](data/README.md)
 
 Macro-F1 is the main metric because the classes are imbalanced: only 12% of aspect and polarity pairs are neutral.
 
-Methods that output probabilities can also report macro PR-AUC for review polarity and aspect detection with `phone_aspect_sa.metrics.pr_auc(gold, polarity_proba=..., aspect_proba=...)`. It needs no threshold, so it separates how well a method ranks reviews from how well it picks a threshold.
+Methods that output probabilities are also scored with macro PR-AUC for review polarity and aspect detection, automatically (see [Adding a method](#adding-a-method)). PR-AUC needs no threshold, so it separates how well a method ranks reviews from how well it picks a threshold. To compute it by hand, call `phone_aspect_sa.metrics.pr_auc(gold, polarity_proba=..., aspect_proba=...)`.
 
 ## Repository layout
 
@@ -88,8 +88,34 @@ To add a dependency, run `uv add <package>` and commit the updated `uv.lock` wit
 
 1. Add a module to `src/phone_aspect_sa/methods/` with a subclass of `BaseMethod`. [`methods/majority.py`](src/phone_aspect_sa/methods/majority.py) is the smallest example.
 2. Give it a unique `name`, take hyperparameters as keyword arguments of `__init__` and store each under the same attribute name, as in scikit-learn.
-3. Implement `predict`, and `fit` if the method learns anything. `predict` returns one `Prediction` per review, in order, always with a polarity. `aspects` is set for every review or for none.
+3. Implement `predict`, and `fit` if the method learns anything. `predict` returns its output for the reviews, in order, in one of two forms (below).
 4. `preprocess` applies the shared normalization in [`preprocess.py`](src/phone_aspect_sa/preprocess.py) by default (NFC, lowercase, emoji as tokens, common abbreviations expanded). Override it to return the raw text if the model has its own tokenizer, or to segment words.
+
+**Labels.** A list with one `Prediction` per review, always with a polarity; `aspects` is set for every review or for none. For methods without probabilities, such as the majority class or LLM prompting.
+
+**Probabilities.** A dict of arrays. The runner turns it into predictions (most probable polarity; an aspect is predicted when its most probable state is not "none") and adds PR-AUC to the scores:
+
+```python
+from phone_aspect_sa.labels import encode_aspects, encode_polarity
+
+def fit(self, train, dev=None):
+    y_pol = encode_polarity(train)    # (n,) 0 positive, 1 neutral, 2 negative, -1 no GENERAL label
+    y_asp = encode_aspects(train)     # (n, 10) per aspect: 0 none, 1 positive, 2 neutral, 3 negative
+    ...
+
+def predict(self, reviews):
+    return {
+        "polarity": P_pol,                            # (n, 3) probabilities
+        "polarity_labels": self.polarity_clf_.classes_,   # the polarity of each column
+        "aspects": P_asp,                             # (n, 10, 4), optional
+        "aspect_threshold": 0.4,                      # optional, on 1 - P(none), e.g. tuned on dev
+    }
+```
+
+- `polarity_labels` is required because scikit-learn orders `classes_` alphabetically (negative, neutral, positive). Pass `clf.classes_`, or `POLARITIES` for a PyTorch model trained on `encode_polarity` codes.
+- `aspects` follows the order of `encode_aspects`: aspects as in `ASPECTS`, states as in `ASPECT_STATES`.
+- Pass probabilities, not logits, and keep the rows in the order of `reviews` (no shuffling at prediction time). Wrong shapes, values outside [0, 1] and rows that do not sum to 1 stop the run with a message saying how to fix them.
+- To score dev inside `fit`, for example for early stopping, call `metrics.score(dev, self.predictions(dev))`: `predictions` turns either form into `Prediction` objects.
 
 `tests/test_methods_contract.py` checks every method automatically: class attributes, a default for every hyperparameter, a JSON-serializable config, and an end-to-end run on a 4-review copy of the dataset. Set a class attribute `smoke_config` to a dict of small hyperparameters for that run, or to `None` to skip it (for example when the method needs a GPU).
 

@@ -18,33 +18,40 @@ scikit-learn), and implement `predict`, plus `fit` if it learns anything:
             return self
 
         def predict(self, reviews):
-            texts = self.texts(reviews)
-            ...
-            return [Prediction(r.id, polarity, aspects) for r, ... in ...]
+            X = self.vectorizer_.transform(self.texts(reviews))
+            return {
+                "polarity": self.polarity_clf_.predict_proba(X),
+                "polarity_labels": self.polarity_clf_.classes_,
+                "aspects": ...,  # (n, 10, 4) probabilities, optional
+            }
 
-The runner then finds it by name: scripts/run.py --method tfidf-logreg.
+`predict` returns either a list of Prediction (labels only) or, as above, a
+dict of probability arrays; see `BaseMethod.predict`. The runner then finds
+the method by name: scripts/run.py --method tfidf-logreg.
 """
 
 from __future__ import annotations
 
 import inspect
 from abc import ABC, abstractmethod
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from typing import ClassVar
 
 from .data import Review
-from .predictions import Prediction
+from .predictions import Prediction, PredictionError, to_predictions
 from .preprocess import normalize
 
 _REGISTRY: dict[str, type[BaseMethod]] = {}
+_PROBABILITY_KEYS = {"polarity", "polarity_labels", "aspects", "aspect_threshold"}
 
 
 class BaseMethod(ABC):
     """A method that predicts review polarity, and optionally aspect sentiment.
 
     Subclasses set the class attributes below and override `predict`, and
-    `fit` and `preprocess` when needed. The runner calls them in this order:
-    `fit(train, dev)` once, then `predict(reviews)` on the split being scored.
+    `fit` and `preprocess` when needed. The runner calls `fit(train, dev)`
+    once, then `predictions(reviews)` on the split being scored, which calls
+    `predict` and turns its output into Prediction objects.
 
     Class attributes:
         name: Unique name used on the command line and in result paths, e.g.
@@ -138,7 +145,7 @@ class BaseMethod(ABC):
         return self
 
     @abstractmethod
-    def predict(self, reviews: Sequence[Review]) -> list[Prediction]:
+    def predict(self, reviews: Sequence[Review]) -> list[Prediction] | Mapping:
         """Predict every review.
 
         Args:
@@ -146,10 +153,65 @@ class BaseMethod(ABC):
                 plus `n_star` if `uses_star` is True.
 
         Returns:
-            Exactly one Prediction per review, in the same order. Each has a
-            `polarity`; `aspects` is set for all of them or for none (see
-            predictions.Prediction).
+            One of two forms, for the reviews in the same order:
+
+            - Labels: a list with exactly one Prediction per review. Each has
+              a `polarity`; `aspects` is set for all of them or for none (see
+              predictions.Prediction). For methods without probabilities.
+            - Probabilities: a dict with the keys below, turned into
+              Prediction objects by `predictions.to_predictions`, which also
+              enables PR-AUC. Rows must follow the order of `reviews`.
+
+                - "polarity" (required): array (n, 3) of class probabilities.
+                - "polarity_labels" (required): the polarity of each column,
+                  e.g. `clf.classes_`; see `to_predictions`.
+                - "aspects" (optional): array (n, 10, 4) of probabilities,
+                  aspects in ASPECTS order, states in ASPECT_STATES order.
+                - "aspect_threshold" (optional): threshold on 1 - P(none).
         """
+
+    def predictions(self, reviews: Sequence[Review]) -> list[Prediction]:
+        """Call `predict` and return its output as Prediction objects.
+
+        Do not override this. The runner calls it instead of `predict`; call
+        it yourself when you need Prediction objects, e.g. to score dev with
+        `metrics.score` in `fit`.
+
+        Args:
+            reviews: Reviews to predict, as for `predict`.
+
+        Returns:
+            A list of Prediction, one per review, in order. With the
+            probability form of `predict`, each has polarity_scores, and
+            aspect_scores when "aspects" is given.
+
+        Raises:
+            PredictionError: The dict lacks a required key or has an unknown
+                one, its arrays fail the checks of `to_predictions`, or
+                `predict` returns neither a list nor a dict.
+        """
+        output = self.predict(reviews)
+        if isinstance(output, Mapping):
+            unknown = set(output) - _PROBABILITY_KEYS
+            missing = {"polarity", "polarity_labels"} - set(output)
+            if unknown or missing:
+                raise PredictionError(
+                    f"{type(self).__qualname__}.predict returned a dict with missing keys {sorted(missing)} "
+                    f"and unknown keys {sorted(unknown)}; expected {sorted(_PROBABILITY_KEYS)}"
+                )
+            return to_predictions(
+                reviews,
+                output["polarity"],
+                output["polarity_labels"],
+                output.get("aspects"),
+                output.get("aspect_threshold"),
+            )
+        if isinstance(output, (str, bytes)) or not isinstance(output, Sequence):
+            raise PredictionError(
+                f"{type(self).__qualname__}.predict must return a list of Prediction or a dict of "
+                f"probabilities, not {type(output).__name__}"
+            )
+        return list(output)
 
     def get_config(self) -> dict:
         """Return the hyperparameters, read from the `__init__` arguments.

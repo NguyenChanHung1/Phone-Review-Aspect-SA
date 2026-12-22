@@ -5,7 +5,7 @@ import pytest
 
 from phone_aspect_sa.data import Review, data_dir, load_split
 from phone_aspect_sa.labels import ASPECTS, POLARITIES
-from phone_aspect_sa.metrics import PAIR_LABELS, pr_auc, score
+from phone_aspect_sa.metrics import PAIR_LABELS, format_summary, pr_auc, score
 from phone_aspect_sa.predictions import Prediction, PredictionError
 
 needs_data = pytest.mark.skipif(
@@ -57,7 +57,10 @@ def test_hand_computed_example():
         "aspect_macro_f1": result["aspect_detection"]["macro_f1"],
         "pair_macro_f1": pairs["macro_f1"],
         "pair_micro_f1": pairs["micro_f1"],
+        "polarity_pr_auc": None,
+        "aspect_pr_auc": None,
     }
+    assert result["pr_auc"] is None
 
 
 def test_order_does_not_matter():
@@ -98,7 +101,9 @@ def constant(reviews, polarity, aspects=None):
 @needs_data
 def test_gold_as_prediction_is_perfect(test_split):
     preds = [Prediction(id=r.id, polarity=r.polarity or "positive", aspects=dict(r.aspects)) for r in test_split]
-    assert all(v == pytest.approx(1.0) for v in score(test_split, preds)["headline"].values())
+    h = score(test_split, preds)["headline"]
+    assert h.pop("polarity_pr_auc") is None and h.pop("aspect_pr_auc") is None
+    assert all(v == pytest.approx(1.0) for v in h.values())
 
 
 @needs_data
@@ -195,3 +200,25 @@ def test_pr_auc_rejects_bad_arrays(kwargs):
 def test_pr_auc_needs_gold_labels():
     with pytest.raises(ValueError):
         pr_auc([Review("r1", "")], polarity_proba=[[1, 0, 0]])
+
+
+def test_score_computes_pr_auc_from_prediction_scores():
+    reviews = pr_auc_reviews()
+    pol = np.array([[0.5, 0.3, 0.2], [0.9, 0.0, 0.1], [0.8, 0.1, 0.1], [0.6, 0.0, 0.4]])
+    asp = np.array([[a in r.aspects for a in ASPECTS] for r in reviews], dtype=float)
+    preds = [
+        Prediction(
+            r.id,
+            POLARITIES[int(pol[i].argmax())],
+            {},
+            dict(zip(POLARITIES, pol[i])),
+            dict(zip(ASPECTS, asp[i])),
+        )
+        for i, r in enumerate(reviews)
+    ]
+    result = score(reviews, preds)
+    assert result["pr_auc"] == pr_auc(reviews, polarity_proba=pol, aspect_proba=asp)
+    assert result["headline"]["polarity_pr_auc"] == pytest.approx((1 / 3 + 1 / 2 + 1) / 3)
+    assert result["headline"]["aspect_pr_auc"] == 1.0
+    assert "Macro PR-AUC" in format_summary(result)
+    assert "Macro PR-AUC" not in format_summary(score(reviews, constant(reviews, "positive")))
