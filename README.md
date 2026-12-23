@@ -51,6 +51,7 @@ scripts/
   download_data.py        download UIT-ViSFD into data/raw/ and check it
   build_manifest.py       write or check data/manifest.json
   run.py                  fit a method, predict a split, score and save it
+  serve_llm.sh            serve a model with vLLM for LLM prompting
   evaluate.py             score a prediction file
 data/
   raw/                    the dataset files, not tracked by git
@@ -137,20 +138,24 @@ For learning curves, `--fraction` fits on a stratified share of the training spl
 
 The `llm-prompting` method sends each review to a chat model and reads the aspect labels from its JSON answer. It does not run the model itself: it calls any server with an OpenAI-compatible API.
 
-1. Serve a model, for example with [vLLM](https://docs.vllm.ai) on a 16 GB GPU:
-
-   ```
-   vllm serve Qwen/Qwen3-14B-AWQ --max-model-len 4096 --generation-config vllm
-   ```
-
-   `--generation-config vllm` keeps the server from applying the model's default sampling settings; the method sends its own (greedy).
-
-2. Say where the server is, in a `.env` file at the repository root (ignored by git):
+1. Say where the server is, in a `.env` file at the repository root (ignored by git):
 
    ```
    LLM_BASE_URL=http://127.0.0.1:8000/v1
-   LLM_API_KEY=...        # only if the server needs a key, e.g. https://api.openai.com/v1
+   LLM_API_KEY=sk-...     # only if the server needs a key, e.g. https://api.openai.com/v1
+   VLLM=/path/to/venv/bin/vllm   # for scripts/serve_llm.sh, if vllm is not on PATH
    ```
+
+   A variable set in the environment wins over `.env`.
+
+2. Serve a model. [vLLM](https://docs.vllm.ai) is not a dependency of this repository: install it in its own environment. Then, in a second terminal:
+
+   ```
+   scripts/serve_llm.sh                      # Qwen/Qwen3-14B-AWQ on port 8000, fits a 16 GB GPU
+   scripts/serve_llm.sh Qwen/Qwen3-8B-AWQ    # another model; stop the first one before
+   ```
+
+   The script listens on 127.0.0.1 only, with no API key, and keeps vLLM from applying the model's default sampling settings, so only the method's own (greedy) apply. Its other settings are listed at the top of the script. Any other OpenAI-compatible server works too.
 
 3. Install the client and run:
 

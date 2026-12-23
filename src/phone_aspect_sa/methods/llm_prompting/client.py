@@ -19,6 +19,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import re
 import threading
 from collections.abc import Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
@@ -39,8 +40,11 @@ def setting(name: str) -> str | None:
         for line in ENV_FILE.read_text(encoding="utf-8").splitlines():
             key, sep, value = line.partition("=")
             if sep and key.strip().removeprefix("export ").strip() == name:
-                return value.strip().strip("\"'")
+                return _COMMENT.split(value, maxsplit=1)[0].strip().strip("\"'")
     return None
+
+
+_COMMENT = re.compile(r"\s+#")  # a trailing comment, as in "KEY=value  # note"
 
 
 def request_key(model: str, messages: Sequence[Mapping], options: Mapping) -> str:

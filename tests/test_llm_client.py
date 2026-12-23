@@ -110,10 +110,11 @@ def test_missing_server_settings(tmp_path, monkeypatch):
 
 def test_setting_reads_env_file(tmp_path, monkeypatch):
     env = tmp_path / ".env"
-    env.write_text("# server\nexport LLM_BASE_URL='http://x:8000/v1'\nLLM_API_KEY=k1\n")
+    env.write_text("# server\nexport LLM_BASE_URL='http://x:8000/v1'  # local\nLLM_API_KEY=k1\nLLM_X=a#b\n")
     monkeypatch.setattr(client_module, "ENV_FILE", env)
     monkeypatch.delenv("LLM_BASE_URL", raising=False)
     monkeypatch.setenv("LLM_API_KEY", "k2")
     assert setting("LLM_BASE_URL") == "http://x:8000/v1"
     assert setting("LLM_API_KEY") == "k2"  # the environment wins
+    assert setting("LLM_X") == "a#b"  # "#" inside a value is kept
     assert setting("NOT_SET") is None
