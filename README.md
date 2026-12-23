@@ -14,7 +14,7 @@ Review polarity:   positive
 Aspect sentiment:  DESIGN#Positive, BATTERY#Positive, CAMERA#Negative, PRICE#Negative
 ```
 
-**Status:** work in progress. Data loading, scoring and the runner work; the majority-class baseline is the only method so far.
+**Status:** work in progress. Data loading, scoring and the runner work; the majority-class baseline and LLM prompting are implemented.
 
 ## Methods
 
@@ -51,7 +51,9 @@ scripts/
   download_data.py        download UIT-ViSFD into data/raw/ and check it
   build_manifest.py       write or check data/manifest.json
   run.py                  fit a method, predict a split, score and save it
+  serve_llm.sh            serve a model with vLLM for LLM prompting
   evaluate.py             score a prediction file
+  compare.py              compare two runs by paired bootstrap
 data/
   raw/                    the dataset files, not tracked by git
   manifest.json           checksums and statistics of the dataset files
@@ -117,6 +119,8 @@ def predict(self, reviews):
 - Pass probabilities, not logits, and keep the rows in the order of `reviews` (no shuffling at prediction time). Wrong shapes, values outside [0, 1] and rows that do not sum to 1 stop the run with a message saying how to fix them.
 - To score dev inside `fit`, for example for early stopping, call `metrics.score(dev, self.predictions(dev))`: `predictions` turns either form into `Prediction` objects.
 
+To keep facts about a run with its scores, such as the epoch early stopping chose, override `run_info` to return them as a dict; the runner saves it under `method_info` in the result file.
+
 `tests/test_methods_contract.py` checks every method automatically: class attributes, a default for every hyperparameter, a JSON-serializable config, and an end-to-end run on a 4-review copy of the dataset. Set a class attribute `smoke_config` to a dict of small hyperparameters for that run, or to `None` to skip it (for example when the method needs a GPU).
 
 The runner finds the method by name; no registration step is needed:
@@ -132,6 +136,53 @@ uv run python scripts/run.py --method my-method --config best.json --split test 
 Each run writes its predictions to `outputs/<method>/<run_id>/<split>.jsonl` and its scores to `results/<method>/<run_id>/<split>.json`. The run id is a hash of the hyperparameters plus the seed, so rerunning the same config overwrites the earlier files. Scoring the test split needs `--final` and is logged in `results/test_log.jsonl`.
 
 For learning curves, `--fraction` fits on a stratified share of the training split. The subsets are fixed and nested (1% ⊂ 10% ⊂ 25% ⊂ 50%), so every method trains on the same reviews at each size.
+
+To tell whether one run beats another by more than chance, compare them by paired bootstrap. The output gives, for each F1 score, the difference, its 95% confidence interval and a p-value:
+
+```
+uv run python scripts/compare.py --split dev --a results/<method>/<run_id>/dev.json --b results/<other>/<run_id>/dev.json
+```
+
+## LLM prompting
+
+The `llm-prompting` method sends each review to a chat model and reads the aspect labels from its JSON answer. It does not run the model itself: it calls any server with an OpenAI-compatible API.
+
+1. Say where the server is, in a `.env` file at the repository root (ignored by git):
+
+   ```
+   LLM_BASE_URL=http://127.0.0.1:8000/v1
+   LLM_API_KEY=sk-...     # only if the server needs a key, e.g. https://api.openai.com/v1
+   VLLM=/path/to/venv/bin/vllm   # for scripts/serve_llm.sh, if vllm is not on PATH
+   ```
+
+   A variable set in the environment wins over `.env`.
+
+2. Serve a model. [vLLM](https://docs.vllm.ai) is not a dependency of this repository: install it in its own environment. Then, in a second terminal:
+
+   ```
+   scripts/serve_llm.sh                      # Qwen/Qwen3-14B-AWQ on port 8000, fits a 16 GB GPU
+   scripts/serve_llm.sh Qwen/Qwen3-8B-AWQ    # another model; stop the first one before
+   ```
+
+   The script listens on 127.0.0.1 only, with no API key, and keeps vLLM from applying the model's default sampling settings, so only the method's own (greedy) apply. Its other settings are listed at the top of the script. Any other OpenAI-compatible server works too.
+
+3. Install the client and run:
+
+   ```
+   uv sync --extra llm
+   uv run python scripts/run.py --method llm-prompting                                 # zero-shot
+   uv run python scripts/run.py --method llm-prompting --set prompt=few-shot --set k=10
+   uv run python scripts/run.py --method llm-prompting --set prompt=three-hop
+   uv run python scripts/run.py --method llm-prompting --set model=Qwen/Qwen3-8B-AWQ    # the model being served
+   ```
+
+The prompt styles are in [`prompts.py`](src/phone_aspect_sa/methods/llm_prompting/prompts.py):
+
+- **zero-shot:** a description of the 10 aspects, then the review.
+- **few-shot:** the same, with `k` labelled train reviews shown as earlier chat turns. The examples are chosen by the seed, rare aspect and polarity pairs first; with `--fraction` they come from the smaller training set.
+- **three-hop:** three turns: which aspects the review evaluates, what opinion it holds on each, then the labels.
+
+Every answer is cached in `cache/llm/<model>.jsonl` under its request, so a repeated run gives the same predictions without a server, and an interrupted run resumes where it stopped. Delete the file to ask the model again. After changing any prompt text, increase `PROMPT_VERSION` in `prompts.py` so the new results get a new run id.
 
 ## Contributing
 

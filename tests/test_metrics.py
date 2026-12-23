@@ -5,7 +5,7 @@ import pytest
 
 from phone_aspect_sa.data import Review, data_dir, load_split
 from phone_aspect_sa.labels import ASPECTS, POLARITIES
-from phone_aspect_sa.metrics import PAIR_LABELS, format_summary, pr_auc, score
+from phone_aspect_sa.metrics import BOOTSTRAP_METRICS, PAIR_LABELS, format_summary, paired_bootstrap, pr_auc, score
 from phone_aspect_sa.predictions import Prediction, PredictionError
 
 needs_data = pytest.mark.skipif(
@@ -222,3 +222,72 @@ def test_score_computes_pr_auc_from_prediction_scores():
     assert result["headline"]["aspect_pr_auc"] == 1.0
     assert "Macro PR-AUC" in format_summary(result)
     assert "Macro PR-AUC" not in format_summary(score(reviews, constant(reviews, "positive")))
+
+
+def random_reviews(n, seed):
+    """n labelled reviews and two random sets of predictions for them."""
+    rng = np.random.default_rng(seed)
+
+    def aspects():
+        chosen = rng.choice(ASPECTS, size=rng.integers(0, 4), replace=False)
+        return {a: str(rng.choice(POLARITIES)) for a in chosen}
+
+    gold = []
+    for i in range(n):
+        labels = aspects()
+        if rng.random() < 0.6:
+            labels["GENERAL"] = str(rng.choice(POLARITIES))
+        gold.append(Review(f"dev-{i:05d}", "x", aspects=labels))
+    preds = [
+        [Prediction(r.id, str(rng.choice(POLARITIES)), aspects()) for r in gold] for _ in range(2)
+    ]
+    return gold, preds[0], preds[1]
+
+
+@pytest.mark.parametrize("seed", [0, 1, 2])
+def test_bootstrap_full_set_matches_score(seed):
+    gold, a, b = random_reviews(80, seed)
+    result = paired_bootstrap(gold, a, b, n_resamples=50)
+    assert set(result) == set(BOOTSTRAP_METRICS)
+    for preds, side in ((a, "a"), (b, "b")):
+        headline = score(gold, preds)["headline"]
+        for name in BOOTSTRAP_METRICS:
+            assert result[name][side] == pytest.approx(headline[name], abs=1e-12)
+    for r in result.values():
+        assert r["diff"] == pytest.approx(r["b"] - r["a"])
+        assert r["ci95"][0] <= r["ci95"][1] and 0 <= r["p"] <= 1
+
+
+def test_bootstrap_same_predictions():
+    gold, a, _ = random_reviews(50, 0)
+    for r in paired_bootstrap(gold, a, a, n_resamples=50).values():
+        assert r["diff"] == 0 and r["ci95"] == [0, 0] and r["p"] == 1
+
+
+def test_bootstrap_detects_a_clear_gain():
+    gold, a, _ = random_reviews(200, 0)
+    perfect = [Prediction(r.id, r.polarity or "positive", dict(r.aspects)) for r in gold]
+    result = paired_bootstrap(gold, a, perfect, n_resamples=200)
+    for r in result.values():
+        assert r["diff"] > 0 and r["ci95"][0] > 0 and r["p"] == 0
+
+
+def test_bootstrap_is_seeded():
+    gold, a, b = random_reviews(60, 0)
+    assert paired_bootstrap(gold, a, b, n_resamples=30, seed=1) == paired_bootstrap(gold, a, b, n_resamples=30, seed=1)
+    assert paired_bootstrap(gold, a, b, n_resamples=30, seed=1) != paired_bootstrap(gold, a, b, n_resamples=30, seed=2)
+
+
+def test_bootstrap_polarity_only():
+    gold, a, _ = random_reviews(40, 0)
+    polarity_only = [Prediction(p.id, p.polarity) for p in a]
+    result = paired_bootstrap(gold, a, polarity_only, n_resamples=20)
+    assert set(result) == {"polarity_macro_f1", "polarity_accuracy"}
+
+
+def test_bootstrap_checks_inputs():
+    gold, a, b = random_reviews(10, 0)
+    with pytest.raises(PredictionError):
+        paired_bootstrap(gold, a[:-1], b)
+    with pytest.raises(ValueError):
+        paired_bootstrap([r.hide_labels() for r in gold], a, b)

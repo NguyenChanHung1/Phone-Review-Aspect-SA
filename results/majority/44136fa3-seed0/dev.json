@@ -8,16 +8,18 @@
   },
   "polarity_source": "most common GENERAL polarity in train",
   "uses_star": false,
+  "train_fraction": 1.0,
   "train_size": 7786,
-  "created": "2026-12-22T02:33:29+00:00",
+  "created": "2026-12-23T09:16:33+00:00",
   "git": {
-    "commit": "2e5f31dc2fdc0d060cf2e9188e444fd1827db050",
-    "dirty": true
+    "commit": "4807254c600da2dceaafe8d8b3d9e1645c6d0e21",
+    "dirty": false
   },
   "seconds": {
     "fit": 0.01,
     "predict": 0.0
   },
+  "method_info": {},
   "predictions_file": "/data/msc-ds-ai/web-mining/phone-rv-aspect-sa/outputs/majority/44136fa3-seed0/dev.jsonl",
   "scores": {
     "n_reviews": 1112,
@@ -322,12 +324,15 @@
         }
       }
     },
+    "pr_auc": null,
     "headline": {
       "polarity_macro_f1": 0.28923582580115037,
       "polarity_accuracy": 0.7663280116110305,
       "aspect_macro_f1": 0.14522615338323783,
       "pair_macro_f1": 0.036612823946168584,
-      "pair_micro_f1": 0.30866425992779783
+      "pair_micro_f1": 0.30866425992779783,
+      "polarity_pr_auc": null,
+      "aspect_pr_auc": null
     }
   }
 }
