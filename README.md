@@ -14,7 +14,7 @@ Review polarity:   positive
 Aspect sentiment:  DESIGN#Positive, BATTERY#Positive, CAMERA#Negative, PRICE#Negative
 ```
 
-**Status:** work in progress. Data loading, scoring and the runner work; the majority-class baseline is the only method so far.
+**Status:** work in progress. Data loading, scoring and the runner work; the majority-class baseline and LLM prompting are implemented.
 
 ## Methods
 
@@ -132,6 +132,43 @@ uv run python scripts/run.py --method my-method --config best.json --split test 
 Each run writes its predictions to `outputs/<method>/<run_id>/<split>.jsonl` and its scores to `results/<method>/<run_id>/<split>.json`. The run id is a hash of the hyperparameters plus the seed, so rerunning the same config overwrites the earlier files. Scoring the test split needs `--final` and is logged in `results/test_log.jsonl`.
 
 For learning curves, `--fraction` fits on a stratified share of the training split. The subsets are fixed and nested (1% ⊂ 10% ⊂ 25% ⊂ 50%), so every method trains on the same reviews at each size.
+
+## LLM prompting
+
+The `llm-prompting` method sends each review to a chat model and reads the aspect labels from its JSON answer. It does not run the model itself: it calls any server with an OpenAI-compatible API.
+
+1. Serve a model, for example with [vLLM](https://docs.vllm.ai) on a 16 GB GPU:
+
+   ```
+   vllm serve Qwen/Qwen3-14B-AWQ --max-model-len 4096 --generation-config vllm
+   ```
+
+   `--generation-config vllm` keeps the server from applying the model's default sampling settings; the method sends its own (greedy).
+
+2. Say where the server is, in a `.env` file at the repository root (ignored by git):
+
+   ```
+   LLM_BASE_URL=http://127.0.0.1:8000/v1
+   LLM_API_KEY=...        # only if the server needs a key, e.g. https://api.openai.com/v1
+   ```
+
+3. Install the client and run:
+
+   ```
+   uv sync --extra llm
+   uv run python scripts/run.py --method llm-prompting                                 # zero-shot
+   uv run python scripts/run.py --method llm-prompting --set prompt=few-shot --set k=10
+   uv run python scripts/run.py --method llm-prompting --set prompt=three-hop
+   uv run python scripts/run.py --method llm-prompting --set model=Qwen/Qwen3-8B-AWQ    # the model being served
+   ```
+
+The prompt styles are in [`prompts.py`](src/phone_aspect_sa/methods/llm_prompting/prompts.py):
+
+- **zero-shot:** a description of the 10 aspects, then the review.
+- **few-shot:** the same, with `k` labelled train reviews shown as earlier chat turns. The examples are chosen by the seed, rare aspect and polarity pairs first; with `--fraction` they come from the smaller training set.
+- **three-hop:** three turns: which aspects the review evaluates, what opinion it holds on each, then the labels.
+
+Every answer is cached in `cache/llm/<model>.jsonl` under its request, so a repeated run gives the same predictions without a server, and an interrupted run resumes where it stopped. Delete the file to ask the model again. After changing any prompt text, increase `PROMPT_VERSION` in `prompts.py` so the new results get a new run id.
 
 ## Contributing
 
