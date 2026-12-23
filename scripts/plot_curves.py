@@ -90,11 +90,12 @@ def main() -> None:
 
     handles, labels = axes[0, 0].get_legend_handles_labels()
     marker = Line2D([], [], marker="o", linestyle="", markersize=8, color=TEXT_2,
-                        markeredgecolor="white", markeredgewidth=2)
-    fig.legend([*handles, marker], [*labels, "epoch kept by early stopping"], loc="upper right",
-               ncol=len(handles) + 1, frameon=False, bbox_to_anchor=(0.99, 0.995))
-    fig.suptitle(args.title or f"{method}: learning curves on dev", x=0.01, ha="left", fontsize=13)
-    fig.tight_layout(rect=(0, 0, 1, 0.95))
+                    markeredgecolor="white", markeredgewidth=2)
+    # Title on the first row, legend on its own row below it, so a long title never runs into it.
+    fig.suptitle(args.title or f"{method}: learning curves on dev", x=0.01, y=0.995, ha="left", fontsize=13)
+    fig.legend([*handles, marker], [*labels, "epoch kept by early stopping"], loc="upper left",
+               ncol=len(handles) + 1, frameon=False, bbox_to_anchor=(0.005, 0.955))
+    fig.tight_layout(rect=(0, 0, 1, 0.91))
     args.out.parent.mkdir(parents=True, exist_ok=True)
     fig.savefig(args.out, dpi=160, facecolor="white")
     print(f"Wrote {args.out}")
