@@ -1,6 +1,11 @@
 # WP2 · M5 Vietnamese encoders
 
-[Report draft](report.md) · [Two slide drafts](slides.md) · [Learning curve](learning_curve.png)
+[Results notebook](results.ipynb) · [Report draft](report.md) · [Two slide drafts](slides.md) · [Learning curve](learning_curve.png)
+
+The notebook includes the saved tables, learning curves, confusion matrices and per-aspect comparisons.
+To rerun it from the repository root in a temporary environment, use
+`uv run --no-project --with jupyterlab --with pandas --with matplotlib jupyter lab docs/wp2/results.ipynb`.
+Choose **Run All Cells**. It reads the committed JSON scores and needs neither the dataset nor a GPU.
 
 ## Refresh comparisons without training
 
