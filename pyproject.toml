@@ -16,7 +16,16 @@ llm = [
     "tqdm>=4.70.2",
 ]
 cnn = [
-    "torch>=2.14.1",
+    "torch>=2.8.0",
+]
+
+wp2 = [
+    "matplotlib>=3.8",
+    "protobuf>=4",
+    "pyvi>=0.1.1",
+    "sentencepiece>=0.2.3",
+    "torch==2.8.0",
+    "transformers>=4.52,<4.58",
 ]
 
 [dependency-groups]
