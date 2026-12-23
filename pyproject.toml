@@ -15,6 +15,9 @@ llm = [
     "openai>=3.74.1",
     "tqdm>=4.70.2",
 ]
+cnn = [
+    "torch>=2.14.1",
+]
 
 [dependency-groups]
 dev = [

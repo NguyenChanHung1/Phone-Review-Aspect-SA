@@ -184,6 +184,23 @@ The prompt styles are in [`prompts.py`](src/phone_aspect_sa/methods/llm_promptin
 
 Every answer is cached in `cache/llm/<model>.jsonl` under its request, so a repeated run gives the same predictions without a server, and an interrupted run resumes where it stopped. Delete the file to ask the model again. After changing any prompt text, increase `PROMPT_VERSION` in `prompts.py` so the new results get a new run id.
 
+## CNN
+
+The `cnn-kim` method is the CNN of Kim (2014) for sentence classification, in its CNN-rand variant: the word embeddings start random and are learned with the network. One network predicts both tasks, from shared convolution features:
+
+- **Review polarity:** 3 classes, trained on the reviews with a `GENERAL` label only.
+- **Aspects:** for each of the 10 aspects, 4 states (none and the 3 polarities), trained on all reviews.
+
+Each syllable or run of punctuation is a token, after the shared normalization. Every review is cut or padded to `max_len` tokens. Training stops when the dev pair macro-F1 has not improved for `patience` epochs, and keeps the weights of the best epoch. The result file records, under `method_info`, that epoch and, for every epoch, the train and dev loss, the dev F1 scores and the time taken, for learning curves.
+
+PyTorch is an optional dependency. The CPU is enough:
+
+```
+uv sync --extra cnn
+uv run python scripts/run.py --method cnn-kim
+uv run python scripts/run.py --method cnn-kim --set balanced=false --set filter_sizes=[2,3,4]
+```
+
 ## Contributing
 
 - Work on a branch named after the change, for example `phobert-visobert`.
