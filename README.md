@@ -201,6 +201,20 @@ uv run python scripts/run.py --method cnn-kim
 uv run python scripts/run.py --method cnn-kim --set balanced=false --set filter_sizes=[2,3,4]
 ```
 
+## Report tables and figures
+
+Every table and figure of the report is built from the result files by one command, so the report and the slides always match them:
+
+```
+uv run --with matplotlib python scripts/make_report_assets.py                # tables and figures
+uv run python scripts/make_report_assets.py --no-figures                     # tables only
+uv run --with matplotlib python scripts/make_report_assets.py --out <folder> # e.g. the report's LaTeX folder
+```
+
+[`report/assets.json`](report/assets.json) lists what each table and figure shows: for every row, the run folder it reads (`results/<method>/<run_id>`) and the split. When a method has its final results, set its `run` there and rerun the command. A row whose result file does not exist yet is left out with a warning; a result scored on the wrong split, or on fewer reviews than the split has, stops the build.
+
+The output goes to `outputs/report/`: `tables/<name>.tex` (booktabs, for `\input`), `tables/<name>.md` (the same table for slides), and `figures/<name>.pdf` and `.png`. The LaTeX tables need `\usepackage{booktabs}`.
+
 ## Contributing
 
 - Work on a branch named after the change, for example `phobert-visobert`.
