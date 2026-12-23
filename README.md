@@ -201,6 +201,42 @@ uv run python scripts/run.py --method cnn-kim
 uv run python scripts/run.py --method cnn-kim --set balanced=false --set filter_sizes=[2,3,4]
 ```
 
+## WP5: Lexicon, PMI, Error Analysis & Report
+
+WP5 implements the two label-free T1 baselines (`lexicon` and `pmi`), the plug-and-play error analysis script (`scripts/error_analysis.py`), the deterministic report asset generator (`scripts/build_wp5_report_assets.py`), and the Overleaf-ready LaTeX report (`report/main.tex`).
+
+### Run WP5 baselines (M1 & M2)
+
+```
+uv run python scripts/run.py --method lexicon
+uv run python scripts/run.py --method lexicon --set handle_negation=true --set neutral_margin=0 --split test --final
+uv run python scripts/run.py --method pmi
+uv run python scripts/run.py --method pmi --set smoothing=0.01 --set neutral_threshold=0.0 --set min_freq=5 --split test --final
+```
+
+### One-command refresh for tables, figures, and error analysis
+
+```
+uv run --with matplotlib python scripts/build_wp5_report_assets.py
+```
+
+This regenerates all LaTeX tables in `report/tables/`, deterministic PDF/PNG figures in `report/figures/`, and runs `scripts/error_analysis.py` to write `outputs/error_analysis/` and `report/tables/error_analysis.{md,tex}`. Use `--skip-error-analysis` to skip error sampling, or `--fallback-vit5-backup <dir>` to ingest a local backup of ViT5 JSONs before official WP3 results are merged.
+
+While target T2 prediction files are pending, `scripts/error_analysis.py` falls back cleanly to the available official T1-only WP5 outputs (`lexicon` and `pmi`) and prints an `AVAILABLE`/`PENDING` status table without failing.
+
+### Remaining missing items from the team (Các hạng mục còn thiếu để hoàn thiện)
+
+- **WP3 (M6 ViT5 + instruction ablation):** `results/vit5/<run_id>/{dev,test}.json` for all three variants (`none`, `task_def`, `task_def_2shot`), `outputs/vit5/<run_id>/test.jsonl`, and the method/analysis draft for RQ6.
+- **Prediction files for Error Analysis** (`outputs/<method>/<run_id>/test.jsonl`, gitignored under `outputs/` — share or regenerate locally at these exact paths):
+  - WP1 (M7 — Hưng): `outputs/llm-prompting/5c850c1c-seed0/test.jsonl` (Qwen3-14B-AWQ, 10-shot)
+  - WP2 (M5 — Hải): `outputs/phobert/wp2-100/test.jsonl` and `outputs/visobert/wp2-100/test.jsonl`
+  - WP4 (M3/M4 — An): `outputs/tfidf-logreg/48318447-seed0/test.jsonl` and `outputs/cnn-kim/66e5c623-seed0/test.jsonl`
+  - WP3 (M6): `outputs/vit5/<run_id>/test.jsonl`
+- **Majority test result (minor):** `results/majority/44136fa3-seed0/test.json` (`main` currently has `dev.json` only; `report/tables/main_results.tex` notes the official test reference `0.281 / 0.727 / 0.146 / 0.035 / 0.288`).
+- **Report review & PDF compilation (Duyệt nội dung & biên dịch PDF):** Section review/sign-off from WP1, WP3, and WP4 (WP2 is already documented in `docs/wp2/report.md`), then upload `report/` to Overleaf (or compile `report/main.tex` with `pdflatex`) to produce the 12–15 page PDF.
+
+After dropping in the missing files above, re-run `uv run --with matplotlib python scripts/build_wp5_report_assets.py` to populate `tab:vit5-ablation`, the M6 row of `tab:main-results`, and `tab:error-analysis` automatically.
+
 ## Contributing
 
 - Work on a branch named after the change, for example `phobert-visobert`.
