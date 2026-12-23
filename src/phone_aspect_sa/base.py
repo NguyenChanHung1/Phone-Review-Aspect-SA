@@ -213,6 +213,19 @@ class BaseMethod(ABC):
             )
         return list(output)
 
+    def run_info(self) -> dict:
+        """Facts about the last fit and predict worth keeping with the result.
+
+        The runner saves them under "method_info" in the result file, e.g.
+        the number of answers an LLM gave that could not be read, or the epoch
+        early stopping chose. Facts only: hyperparameters belong in the
+        config. The default has none.
+
+        Returns:
+            A dict of JSON values.
+        """
+        return {}
+
     def get_config(self) -> dict:
         """Return the hyperparameters, read from the `__init__` arguments.
 

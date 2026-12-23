@@ -109,6 +109,9 @@ def check_order(preds: Sequence[Prediction], reviews: Sequence[Review]) -> None:
 def git_state() -> dict:
     """Return the current commit and whether the working tree has changes.
 
+    Changes under results/ do not count: earlier runs write there, and would
+    otherwise mark every later run of a batch as dirty.
+
     Returns:
         {"commit": hash or None, "dirty": bool or None}; None when git is
         unavailable.
@@ -117,7 +120,8 @@ def git_state() -> dict:
         return subprocess.run(["git", *args], cwd=ROOT, capture_output=True, text=True, check=True).stdout.strip()
 
     try:
-        return {"commit": git("rev-parse", "HEAD"), "dirty": bool(git("status", "--porcelain"))}
+        changes = git("status", "--porcelain", "--", ".", ":(exclude)results")
+        return {"commit": git("rev-parse", "HEAD"), "dirty": bool(changes)}
     except (OSError, subprocess.CalledProcessError):
         return {"commit": None, "dirty": None}
 
@@ -163,8 +167,9 @@ def run(
 
     Returns:
         The saved result: method name, run id, split, config, train
-        fraction and size, polarity source, git state, timings, file paths
-        and the `scores` dict of `metrics.score`.
+        fraction and size, polarity source, git state, timings, the
+        method's `run_info`, file paths and the `scores` dict of
+        `metrics.score`.
 
     Raises:
         SplitLockedError: split is "test" and final is False.
@@ -222,6 +227,7 @@ def run(
         "created": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "git": git_state(),
         "seconds": {"fit": round(fit_seconds, 2), "predict": round(predict_seconds, 2)},
+        "method_info": instance.run_info(),
         "predictions_file": str(pred_path),
         "scores": scores,
     }

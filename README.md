@@ -53,6 +53,7 @@ scripts/
   run.py                  fit a method, predict a split, score and save it
   serve_llm.sh            serve a model with vLLM for LLM prompting
   evaluate.py             score a prediction file
+  compare.py              compare two runs by paired bootstrap
 data/
   raw/                    the dataset files, not tracked by git
   manifest.json           checksums and statistics of the dataset files
@@ -118,6 +119,8 @@ def predict(self, reviews):
 - Pass probabilities, not logits, and keep the rows in the order of `reviews` (no shuffling at prediction time). Wrong shapes, values outside [0, 1] and rows that do not sum to 1 stop the run with a message saying how to fix them.
 - To score dev inside `fit`, for example for early stopping, call `metrics.score(dev, self.predictions(dev))`: `predictions` turns either form into `Prediction` objects.
 
+To keep facts about a run with its scores, such as the epoch early stopping chose, override `run_info` to return them as a dict; the runner saves it under `method_info` in the result file.
+
 `tests/test_methods_contract.py` checks every method automatically: class attributes, a default for every hyperparameter, a JSON-serializable config, and an end-to-end run on a 4-review copy of the dataset. Set a class attribute `smoke_config` to a dict of small hyperparameters for that run, or to `None` to skip it (for example when the method needs a GPU).
 
 The runner finds the method by name; no registration step is needed:
@@ -133,6 +136,12 @@ uv run python scripts/run.py --method my-method --config best.json --split test 
 Each run writes its predictions to `outputs/<method>/<run_id>/<split>.jsonl` and its scores to `results/<method>/<run_id>/<split>.json`. The run id is a hash of the hyperparameters plus the seed, so rerunning the same config overwrites the earlier files. Scoring the test split needs `--final` and is logged in `results/test_log.jsonl`.
 
 For learning curves, `--fraction` fits on a stratified share of the training split. The subsets are fixed and nested (1% ⊂ 10% ⊂ 25% ⊂ 50%), so every method trains on the same reviews at each size.
+
+To tell whether one run beats another by more than chance, compare them by paired bootstrap. The output gives, for each F1 score, the difference, its 95% confidence interval and a p-value:
+
+```
+uv run python scripts/compare.py --split dev --a results/<method>/<run_id>/dev.json --b results/<other>/<run_id>/dev.json
+```
 
 ## LLM prompting
 

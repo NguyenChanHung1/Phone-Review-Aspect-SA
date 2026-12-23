@@ -56,3 +56,5 @@ def test_smoke_run(name, tiny_data, tmp_path):
     assert all(p.polarity in POLARITIES for p in preds)
     assert all(p.aspects is None or set(p.aspects) <= set(ASPECTS) for p in preds)
     assert (tmp_path / "results" / name / result["run_id"] / "dev.json").is_file()
+    assert isinstance(result["method_info"], dict)
+    json.dumps(result["method_info"])  # plain JSON values

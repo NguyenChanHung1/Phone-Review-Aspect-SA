@@ -1,11 +1,13 @@
 import json
+import subprocess
 
 import numpy as np
 import pytest
 
 from phone_aspect_sa.base import BaseMethod
 from phone_aspect_sa.predictions import Prediction, PredictionError
-from phone_aspect_sa.runner import SplitLockedError, make_run_id, run
+from phone_aspect_sa import runner
+from phone_aspect_sa.runner import SplitLockedError, git_state, make_run_id, run
 
 
 class Recorder(BaseMethod):
@@ -143,3 +145,44 @@ def test_probabilities_give_pr_auc(tiny_data, tmp_path):
 
     plain = run_tiny(tmp_path, "test-recorder")
     assert plain["scores"]["pr_auc"] is None and plain["scores"]["headline"]["polarity_pr_auc"] is None
+
+
+def test_dirty_ignores_results(tmp_path, monkeypatch):
+    def git(*args):
+        subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", *args], cwd=tmp_path, check=True, capture_output=True)
+
+    git("init")
+    (tmp_path / "code.py").write_text("x = 1\n")
+    git("add", ".")
+    git("commit", "-m", "init")
+    monkeypatch.setattr(runner, "ROOT", tmp_path)
+    assert git_state()["dirty"] is False
+    (tmp_path / "results" / "m" / "run").mkdir(parents=True)
+    (tmp_path / "results" / "m" / "run" / "dev.json").write_text("{}")
+    assert git_state()["dirty"] is False  # an earlier run's result
+    (tmp_path / "code.py").write_text("x = 2\n")
+    assert git_state()["dirty"] is True
+
+
+class Informative(BaseMethod):
+    name = "test-informative"
+    polarity_source = "always positive"
+
+    def predict(self, reviews):
+        self.n_ = len(reviews)
+        return [Prediction(r.id, "positive") for r in reviews]
+
+    def run_info(self):
+        return {"predicted": self.n_}
+
+
+def test_run_info_is_saved(tiny_data, tmp_path):
+    result = run("test-informative", outputs_dir=tmp_path / "o", results_dir=tmp_path / "r")
+    assert result["method_info"] == {"predicted": 4}
+    saved = json.loads((tmp_path / "r" / "test-informative" / result["run_id"] / "dev.json").read_text())
+    assert saved["method_info"] == {"predicted": 4}
+
+
+def test_run_info_defaults_to_empty(tiny_data, tmp_path):
+    result = run("majority", outputs_dir=tmp_path / "o", results_dir=tmp_path / "r")
+    assert result["method_info"] == {}

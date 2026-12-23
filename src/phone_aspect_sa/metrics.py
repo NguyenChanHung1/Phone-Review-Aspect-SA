@@ -15,6 +15,9 @@ label has at least one gold example, so this never happens there.
 macro PR-AUC (average precision) for review polarity and aspect detection.
 `score` computes it automatically when the predictions carry
 `polarity_scores` or `aspect_scores`.
+
+`paired_bootstrap` tells whether one method beats another by more than chance:
+a confidence interval and p-value for the difference of each F1 score.
 """
 
 from __future__ import annotations
@@ -209,6 +212,114 @@ def format_summary(result: dict) -> str:
     if result.get("pr_auc"):
         lines.append(f"  Macro PR-AUC         polarity {fmt(h['polarity_pr_auc'])}   aspect detection {fmt(h['aspect_pr_auc'])}")
     return "\n".join(lines)
+
+
+BOOTSTRAP_METRICS = ("polarity_macro_f1", "polarity_accuracy", "aspect_macro_f1", "pair_macro_f1", "pair_micro_f1")
+"""The headline numbers `paired_bootstrap` compares."""
+
+
+def paired_bootstrap(
+    gold: Sequence[Review],
+    preds_a: Sequence[Prediction],
+    preds_b: Sequence[Prediction],
+    n_resamples: int = 1000,
+    seed: int = 0,
+) -> dict:
+    """Compare two sets of predictions for the same reviews by paired bootstrap.
+
+    Draws n_resamples samples of the reviews with replacement, each as large
+    as the set, and scores both sets of predictions on each sample (Koehn,
+    2004). Both are scored on the same sample, so the spread of the
+    difference reflects the reviews the two methods disagree on.
+
+    Args:
+        gold: Labelled reviews, e.g. `load_split("test")`.
+        preds_a: One prediction per review, e.g. from a baseline.
+        preds_b: One prediction per review, e.g. from the method compared
+            with it.
+        n_resamples: Number of bootstrap samples.
+        seed: Seed of the sampling.
+
+    Returns:
+        For each number in BOOTSTRAP_METRICS that both sets have, a dict:
+
+        - "a", "b": the score on all reviews, as `score` gives it.
+        - "diff": b - a.
+        - "ci95": [low, high], the 2.5th and 97.5th percentiles of b - a
+          over the samples.
+        - "p": two-sided p-value of "no difference": twice the share of
+          samples where b - a falls on the other side of 0 (at most 1). 0
+          means below 1 / n_resamples.
+
+    Raises:
+        ValueError: A gold review has its labels hidden.
+        PredictionError: A set does not cover the reviews exactly.
+    """
+    if any(r.aspects is None for r in gold):
+        raise ValueError("gold reviews must keep their labels")
+    for preds in (preds_a, preds_b):
+        validate(preds, gold)
+    n = len(gold)
+    rng = np.random.default_rng(seed)
+    resamples = rng.multinomial(n, np.full(n, 1 / n), size=n_resamples)
+    weights = np.vstack([np.ones(n, dtype=np.int64), resamples])  # row 0: every review once
+    a = _weighted_scores(gold, preds_a, weights)
+    b = _weighted_scores(gold, preds_b, weights)
+
+    result = {}
+    for name in BOOTSTRAP_METRICS:
+        if name not in a or name not in b:
+            continue
+        diff = b[name][1:] - a[name][1:]
+        below, above = float(np.mean(diff <= 0)), float(np.mean(diff >= 0))
+        result[name] = {
+            "a": float(a[name][0]),
+            "b": float(b[name][0]),
+            "diff": float(b[name][0] - a[name][0]),
+            "ci95": [float(np.percentile(diff, 2.5)), float(np.percentile(diff, 97.5))],
+            "p": min(1.0, 2 * min(below, above)),
+        }
+    return result
+
+
+def _weighted_scores(gold: Sequence[Review], preds: Sequence[Prediction], weights: np.ndarray) -> dict:
+    """Headline F1 scores with each review counted weights[i, j] times, one row per sample."""
+    by_id = {p.id: p for p in preds}
+    preds = [by_id[r.id] for r in gold]
+    scores = {}
+
+    rows = [i for i, r in enumerate(gold) if r.polarity is not None]
+    if rows:
+        w = weights[:, rows]
+        y_true = np.array([[gold[i].polarity == c for c in POLARITIES] for i in rows])
+        y_pred = np.array([[preds[i].polarity == c for c in POLARITIES] for i in rows])
+        scores["polarity_macro_f1"] = _f1(w, y_true, y_pred).mean(axis=1)
+        scores["polarity_accuracy"] = (w @ (y_true & y_pred).any(axis=1)) / w.sum(axis=1)
+
+    if preds and preds[0].aspects is not None:
+        y_true = np.array([[a in r.aspects for a in ASPECTS] for r in gold])
+        y_pred = np.array([[a in p.aspects for a in ASPECTS] for p in preds])
+        scores["aspect_macro_f1"] = _f1(weights, y_true, y_pred).mean(axis=1)
+        y_true = np.array([[r.aspects.get(a) == c for a in ASPECTS for c in POLARITIES] for r in gold])
+        y_pred = np.array([[p.aspects.get(a) == c for a in ASPECTS for c in POLARITIES] for p in preds])
+        scores["pair_macro_f1"] = _f1(weights, y_true, y_pred).mean(axis=1)
+        scores["pair_micro_f1"] = _f1(weights, y_true, y_pred, micro=True)
+    return scores
+
+
+def _f1(weights: np.ndarray, y_true: np.ndarray, y_pred: np.ndarray, micro: bool = False) -> np.ndarray:
+    """Binary F1 per label from weighted counts: (samples, labels), or (samples,) pooled when micro.
+
+    F1 = 2 TP / (2 TP + FP + FN), 0 when the label has no gold example and no
+    prediction, as with scikit-learn's zero_division=0.
+    """
+    tp = weights @ (y_true & y_pred).astype(np.int64)
+    fp = weights @ (~y_true & y_pred).astype(np.int64)
+    fn = weights @ (y_true & ~y_pred).astype(np.int64)
+    if micro:
+        tp, fp, fn = tp.sum(axis=1), fp.sum(axis=1), fn.sum(axis=1)
+    denominator = 2 * tp + fp + fn
+    return np.divide(2 * tp, denominator, out=np.zeros(denominator.shape), where=denominator > 0)
 
 
 def _score_polarity(gold: Sequence[Review], preds: Sequence[Prediction]) -> dict:
