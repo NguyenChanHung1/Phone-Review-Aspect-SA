@@ -14,11 +14,11 @@ Review polarity:   positive
 Aspect sentiment:  DESIGN#Positive, BATTERY#Positive, CAMERA#Negative, PRICE#Negative
 ```
 
-**Status:** work in progress. Data loading, scoring and the runner work; the majority-class baseline and LLM prompting are implemented.
+**Status:** the runner supports the majority-class baseline, LLM prompting and [WP2's PhoBERT and ViSoBERT experiments](docs/wp2/README.md).
 
 ## Methods
 
-All methods share the same data, preprocessing and scoring, so differences in score come from the method alone.
+All methods share the same data and scoring. Encoders can override the shared text normalization.
 
 | Method | Labelled data it uses | Predicts |
 | --- | --- | --- |
