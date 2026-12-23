@@ -1,0 +1,33 @@
+\begin{table}[t]
+\centering
+\small
+\caption{WP1 M7 LLM prompting results (\texttt{Qwen3-8B-AWQ} and \texttt{Qwen3-14B-AWQ} via vLLM, greedy decoding, seed 0). Top block: official dev and test comparison across prompt styles. Bottom block: \texttt{Qwen3-14B-AWQ} few-shot $k$-ablation on dev.}
+\label{tab:llm-prompting}
+\begin{tabular}{llccccc}
+\toprule
+Model / Setting & Split & T1 F1 & T1 Acc & T2a F1 & T2b Mac & T2b Mic \\
+\midrule
+Qwen3-8B Zero-shot & Dev & 0.659 & 0.830 & 0.728 & 0.515 & 0.662 \\
+Qwen3-8B Zero-shot & Test & 0.673 & 0.823 & 0.734 & 0.529 & 0.663 \\
+Qwen3-8B Few-shot ($k=10$) & Dev & 0.681 & 0.817 & 0.804 & 0.562 & 0.708 \\
+Qwen3-8B Few-shot ($k=10$) & Test & 0.717 & 0.828 & 0.806 & 0.595 & 0.714 \\
+Qwen3-8B Three-hop CoT & Dev & 0.663 & 0.843 & 0.762 & 0.522 & 0.687 \\
+Qwen3-8B Three-hop CoT & Test & 0.694 & 0.839 & 0.772 & 0.551 & 0.688 \\
+\midrule
+Qwen3-14B Zero-shot & Dev & 0.702 & 0.868 & 0.834 & 0.583 & 0.718 \\
+Qwen3-14B Zero-shot & Test & 0.726 & 0.866 & 0.830 & 0.609 & 0.725 \\
+Qwen3-14B Few-shot ($k=10$) & Dev & 0.741 & 0.887 & 0.841 & 0.592 & 0.747 \\
+Qwen3-14B Few-shot ($k=10$) & Test & \textbf{0.778} & 0.892 & \textbf{0.840} & \textbf{0.620} & 0.752 \\
+Qwen3-14B Three-hop CoT & Dev & 0.653 & 0.826 & 0.837 & 0.600 & 0.733 \\
+Qwen3-14B Three-hop CoT & Test & 0.689 & 0.834 & 0.828 & 0.615 & 0.732 \\
+\midrule
+\multicolumn{7}{l}{\textit{Dev ablation: Qwen3-14B-AWQ few-shot $k \in \{1, 3, 5, 10, 20\}$}} \\
+\midrule
+Qwen3-14B Few-shot ($k=1$) & Dev & 0.732 & 0.884 & 0.843 & 0.596 & 0.738 \\
+Qwen3-14B Few-shot ($k=3$) & Dev & 0.723 & 0.869 & 0.847 & 0.603 & 0.737 \\
+Qwen3-14B Few-shot ($k=5$) & Dev & 0.736 & 0.877 & 0.850 & \textbf{0.622} & 0.760 \\
+Qwen3-14B Few-shot ($k=10$) & Dev & 0.741 & 0.887 & 0.841 & 0.592 & 0.747 \\
+Qwen3-14B Few-shot ($k=20$) & Dev & 0.722 & 0.859 & 0.850 & 0.608 & 0.756 \\
+\bottomrule
+\end{tabular}
+\end{table}

@@ -1,0 +1,16 @@
+\begin{table}[t]
+\centering
+\caption{Distribution of sampled error categories ($n=100$) on the test split, reporting multi-label tag hits (\%) alongside mutually exclusive primary counts. Analyzed available fallback runs (lexicon, pmi); target T2 prediction files pending for phobert, visobert, llm-prompting, vit5, tfidf-logreg, cnn-kim.}
+\label{tab:error-analysis}
+\begin{tabular}{lrrrr}
+\toprule
+Error Category & Tag Hits & Tag (\%) & Primary & Primary (\%) \\
+\midrule
+Rare Aspects (Khía cạnh hiếm) & 20 & 20.0\% & 20 & 20.0\% \\
+Neutral Class (Lớp trung tính) & 55 & 55.0\% & 44 & 44.0\% \\
+Negation (Phủ định) & 74 & 74.0\% & 27 & 27.0\% \\
+Abbreviations / Teencode (Viết tắt) & 66 & 66.0\% & 6 & 6.0\% \\
+Implicit Sentiment (Cảm xúc ngầm) & 42 & 42.0\% & 3 & 3.0\% \\
+\bottomrule
+\end{tabular}
+\end{table}
