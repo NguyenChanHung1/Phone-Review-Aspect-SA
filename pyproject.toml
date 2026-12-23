@@ -15,6 +15,9 @@ llm = [
     "openai>=3.74.1",
     "tqdm>=4.70.2",
 ]
+cnn = [
+    "torch>=2.8.0",
+]
 
 wp2 = [
     "matplotlib>=3.8",

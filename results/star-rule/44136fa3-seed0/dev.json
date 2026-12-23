@@ -1,0 +1,89 @@
+{
+  "method": "star-rule",
+  "run_id": "44136fa3-seed0",
+  "split": "dev",
+  "seed": 0,
+  "config": {
+    "seed": 0
+  },
+  "polarity_source": "star rating: 1-2 negative, 3 neutral, 4-5 positive",
+  "uses_star": true,
+  "train_fraction": 1.0,
+  "train_size": 7786,
+  "created": "2026-12-23T12:24:17+00:00",
+  "git": {
+    "commit": "ab0de3f38fb42c46079ac30b092d7a171b679bce",
+    "dirty": true
+  },
+  "seconds": {
+    "fit": 0.0,
+    "predict": 0.02
+  },
+  "method_info": {},
+  "predictions_file": "E:\\HUST\\Master of Science in Data Science\\IT4868E - Web Mining\\08-Bài tập lớn\\Phone-Review-Aspect-SA\\outputs\\star-rule\\44136fa3-seed0\\dev.jsonl",
+  "scores": {
+    "n_reviews": 1112,
+    "polarity": {
+      "n": 689,
+      "macro_f1": 0.6594250532796591,
+      "accuracy": 0.8606676342525399,
+      "per_class": {
+        "positive": {
+          "precision": 0.9617706237424547,
+          "recall": 0.9053030303030303,
+          "f1": 0.9326829268292683,
+          "support": 528
+        },
+        "neutral": {
+          "precision": 0.15942028985507245,
+          "recall": 0.3235294117647059,
+          "f1": 0.21359223300970873,
+          "support": 34
+        },
+        "negative": {
+          "precision": 0.8455284552845529,
+          "recall": 0.8188976377952756,
+          "f1": 0.832,
+          "support": 127
+        }
+      },
+      "confusion": {
+        "labels": [
+          "positive",
+          "neutral",
+          "negative"
+        ],
+        "rows_are": "gold",
+        "matrix": [
+          [
+            478,
+            40,
+            10
+          ],
+          [
+            14,
+            11,
+            9
+          ],
+          [
+            5,
+            18,
+            104
+          ]
+        ]
+      }
+    },
+    "aspect_detection": null,
+    "aspect_polarity": null,
+    "pr_auc": null,
+    "headline": {
+      "polarity_macro_f1": 0.6594250532796591,
+      "polarity_accuracy": 0.8606676342525399,
+      "aspect_macro_f1": null,
+      "pair_macro_f1": null,
+      "pair_micro_f1": null,
+      "polarity_pr_auc": null,
+      "aspect_pr_auc": null
+    }
+  }
+}

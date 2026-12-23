@@ -1699,6 +1699,9 @@ dependencies = [
 ]
 
 [package.optional-dependencies]
+cnn = [
+    { name = "torch" },
+]
 llm = [
     { name = "openai" },
     { name = "tqdm" },
@@ -1728,11 +1731,12 @@ requires-dist = [
     { name = "pyvi", marker = "extra == 'wp2'", specifier = ">=0.1.1" },
     { name = "scikit-learn" },
     { name = "sentencepiece", marker = "extra == 'wp2'", specifier = ">=0.2.3" },
+    { name = "torch", marker = "extra == 'cnn'", specifier = ">=2.8.0" },
     { name = "torch", marker = "extra == 'wp2'", specifier = "==2.8.0" },
     { name = "tqdm", marker = "extra == 'llm'", specifier = ">=4.70.2" },
     { name = "transformers", marker = "extra == 'wp2'", specifier = ">=4.52,<4.58" },
 ]
-provides-extras = ["llm", "wp2"]
+provides-extras = ["llm", "cnn", "wp2"]
 
 [package.metadata.requires-dev]
 dev = [{ name = "pytest" }]
