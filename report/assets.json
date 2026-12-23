@@ -1,0 +1,349 @@
+{
+  "_readme": "What each table and figure of the report shows. A row's run is a folder results/<method>/<run_id>; the split file is added from the table's split. Set run to null for a method without results yet. Build with: uv run --with matplotlib python scripts/make_report_assets.py",
+  "tables": [
+    {
+      "name": "main_test",
+      "split": "test",
+      "caption": "All methods on the test split, each scored once. T1: review polarity; T2a: aspect detection; T2b: aspect and polarity pairs. Best in bold.",
+      "rows": [
+        {
+          "id": "M0",
+          "label": "Majority class",
+          "run": "results/majority/44136fa3-seed0"
+        },
+        {
+          "id": "M0",
+          "label": "Star-rating rule",
+          "run": "results/star-rule/44136fa3-seed0"
+        },
+        {
+          "id": "M1",
+          "label": "Sentiment lexicon",
+          "run": null
+        },
+        {
+          "id": "M2",
+          "label": "PMI semantic orientation",
+          "run": null
+        },
+        {
+          "id": "M3",
+          "label": "TF-IDF + logistic regression",
+          "run": "results/tfidf-logreg/48318447-seed0"
+        },
+        {
+          "id": "M4",
+          "label": "CNN-rand (Kim, 2014)",
+          "run": "results/cnn-kim/66e5c623-seed0"
+        },
+        {
+          "id": "M5",
+          "label": "PhoBERT",
+          "run": "results/phobert/wp2-100"
+        },
+        {
+          "id": "M5",
+          "label": "ViSoBERT",
+          "run": "results/visobert/wp2-100"
+        },
+        {
+          "id": "M6",
+          "label": "ViT5 with instructions",
+          "run": null
+        },
+        {
+          "id": "M7",
+          "label": "Qwen3-14B, few-shot (k = 10)",
+          "run": "results/llm-prompting/5c850c1c-seed0"
+        }
+      ]
+    },
+    {
+      "name": "main_dev",
+      "split": "dev",
+      "caption": "All methods on the dev split, used for model selection. Best in bold.",
+      "rows": [
+        {
+          "id": "M0",
+          "label": "Majority class",
+          "run": "results/majority/44136fa3-seed0"
+        },
+        {
+          "id": "M0",
+          "label": "Star-rating rule",
+          "run": "results/star-rule/44136fa3-seed0"
+        },
+        {
+          "id": "M1",
+          "label": "Sentiment lexicon",
+          "run": null
+        },
+        {
+          "id": "M2",
+          "label": "PMI semantic orientation",
+          "run": null
+        },
+        {
+          "id": "M3",
+          "label": "TF-IDF + logistic regression",
+          "run": "results/tfidf-logreg/48318447-seed0"
+        },
+        {
+          "id": "M4",
+          "label": "CNN-rand (Kim, 2014)",
+          "run": "results/cnn-kim/66e5c623-seed0"
+        },
+        {
+          "id": "M5",
+          "label": "PhoBERT",
+          "run": "results/phobert/wp2-100"
+        },
+        {
+          "id": "M5",
+          "label": "ViSoBERT",
+          "run": "results/visobert/wp2-100"
+        },
+        {
+          "id": "M6",
+          "label": "ViT5 with instructions",
+          "run": null
+        },
+        {
+          "id": "M7",
+          "label": "Qwen3-14B, few-shot (k = 10)",
+          "run": "results/llm-prompting/5c850c1c-seed0"
+        }
+      ]
+    },
+    {
+      "name": "prompting_test",
+      "split": "test",
+      "label_header": "Model and prompt",
+      "caption": "M7 prompt styles on the test split (RQ5). Best in bold.",
+      "columns": [
+        "t1_f1",
+        "t2a_f1",
+        "t2b_f1",
+        "t2b_micro"
+      ],
+      "rows": [
+        {
+          "label": "Qwen3-8B, zero-shot",
+          "run": "results/llm-prompting/3002ee76-seed0"
+        },
+        {
+          "label": "Qwen3-8B, few-shot (k = 10)",
+          "run": "results/llm-prompting/5a31cb11-seed0"
+        },
+        {
+          "label": "Qwen3-8B, three-hop",
+          "run": "results/llm-prompting/4438380c-seed0"
+        },
+        {
+          "label": "Qwen3-14B, zero-shot",
+          "run": "results/llm-prompting/4c83992a-seed0"
+        },
+        {
+          "label": "Qwen3-14B, few-shot (k = 10)",
+          "run": "results/llm-prompting/5c850c1c-seed0"
+        },
+        {
+          "label": "Qwen3-14B, three-hop",
+          "run": "results/llm-prompting/891d6ecd-seed0"
+        }
+      ]
+    },
+    {
+      "name": "ablation_test",
+      "split": "test",
+      "label_header": "Instruction",
+      "caption": "M6 instruction ablation on the test split, one run each (RQ6). Best in bold.",
+      "columns": [
+        "t1_f1",
+        "t2a_f1",
+        "t2b_f1",
+        "t2b_micro"
+      ],
+      "rows": [
+        {
+          "label": "No instruction",
+          "run": null
+        },
+        {
+          "label": "Task definition",
+          "run": null
+        },
+        {
+          "label": "Task definition and 2 examples",
+          "run": null
+        }
+      ]
+    },
+    {
+      "name": "m3_configs_dev",
+      "split": "dev",
+      "label_header": "M3 configuration",
+      "caption": "M3 configurations tried on dev, chosen by T2b macro-F1. Best in bold.",
+      "columns": [
+        "t1_f1",
+        "t2a_f1",
+        "t2b_f1"
+      ],
+      "rows": [
+        {
+          "label": "Word n-grams, C = 4",
+          "run": "results/tfidf-logreg/48318447-seed0"
+        },
+        {
+          "label": "Word and character n-grams, C = 4",
+          "run": "results/tfidf-logreg/4eecf2fd-seed0"
+        },
+        {
+          "label": "Word n-grams, C = 1",
+          "run": "results/tfidf-logreg/89c5c536-seed0"
+        }
+      ]
+    },
+    {
+      "name": "m3_fractions_dev",
+      "split": "dev",
+      "label_header": "Share of train",
+      "caption": "M3 (word n-grams, C = 4) trained on nested subsets of train, scored on dev.",
+      "columns": [
+        "train_size",
+        "t1_f1",
+        "t2a_f1",
+        "t2b_f1"
+      ],
+      "bold_best": false,
+      "rows": [
+        {
+          "label": "1%",
+          "run": "results/tfidf-logreg/48318447-f0.01-seed0"
+        },
+        {
+          "label": "10%",
+          "run": "results/tfidf-logreg/48318447-f0.1-seed0"
+        },
+        {
+          "label": "25%",
+          "run": "results/tfidf-logreg/48318447-f0.25-seed0"
+        },
+        {
+          "label": "50%",
+          "run": "results/tfidf-logreg/48318447-f0.5-seed0"
+        },
+        {
+          "label": "100%",
+          "run": "results/tfidf-logreg/48318447-seed0"
+        }
+      ]
+    },
+    {
+      "name": "comparisons_test",
+      "kind": "comparisons",
+      "split": "test",
+      "caption": "Paired bootstrap on the test split, 1,000 resamples: difference B - A with its 95% confidence interval and p-value.",
+      "rows": [
+        {
+          "label": "Star-rating rule vs TF-IDF (RQ1)",
+          "file": "results/compare/rq1-star-vs-tfidf-test.json",
+          "metrics": [
+            "polarity_macro_f1",
+            "polarity_accuracy"
+          ]
+        },
+        {
+          "label": "TF-IDF vs CNN-rand",
+          "file": "results/compare/m3-vs-m4-test.json",
+          "metrics": [
+            "polarity_macro_f1",
+            "aspect_macro_f1",
+            "pair_macro_f1",
+            "pair_micro_f1"
+          ]
+        }
+      ]
+    }
+  ],
+  "figures": [
+    {
+      "name": "learning_curve",
+      "kind": "learning_curve",
+      "split": "dev",
+      "title": "Macro-F1 on dev against training-set size (RQ4)",
+      "series": [
+        {
+          "label": "M3 TF-IDF",
+          "runs": [
+            "results/tfidf-logreg/48318447-f0.01-seed0",
+            "results/tfidf-logreg/48318447-f0.1-seed0",
+            "results/tfidf-logreg/48318447-f0.25-seed0",
+            "results/tfidf-logreg/48318447-f0.5-seed0",
+            "results/tfidf-logreg/48318447-seed0"
+          ]
+        },
+        {
+          "label": "M5 PhoBERT",
+          "runs": [
+            "results/phobert/wp2-1",
+            "results/phobert/wp2-10",
+            "results/phobert/wp2-25",
+            "results/phobert/wp2-50",
+            "results/phobert/wp2-100"
+          ]
+        }
+      ],
+      "references": [
+        {
+          "label": "M7 Qwen3-14B few-shot",
+          "run": "results/llm-prompting/5c850c1c-seed0"
+        }
+      ]
+    },
+    {
+      "name": "polarity_f1_test",
+      "kind": "polarity_f1",
+      "split": "test",
+      "title": "T2b on test: mean F1 of the pair labels by polarity",
+      "rows": [
+        {
+          "label": "TF-IDF + logistic regression",
+          "run": "results/tfidf-logreg/48318447-seed0"
+        },
+        {
+          "label": "CNN-rand (Kim, 2014)",
+          "run": "results/cnn-kim/66e5c623-seed0"
+        },
+        {
+          "label": "PhoBERT",
+          "run": "results/phobert/wp2-100"
+        },
+        {
+          "label": "ViSoBERT",
+          "run": "results/visobert/wp2-100"
+        },
+        {
+          "label": "Qwen3-14B, few-shot (k = 10)",
+          "run": "results/llm-prompting/5c850c1c-seed0"
+        }
+      ]
+    },
+    {
+      "name": "cnn_curves",
+      "kind": "training_curves",
+      "split": "dev",
+      "title": "M4 CNN-rand: learning curves (train on 7,786 reviews, scored on dev)",
+      "runs": [
+        "results/cnn-kim/66e5c623-seed0",
+        "results/cnn-kim/66e5c623-seed1"
+      ],
+      "references": [
+        {
+          "label": "M3 TF-IDF",
+          "run": "results/tfidf-logreg/48318447-seed0"
+        }
+      ]
+    }
+  ]
+}

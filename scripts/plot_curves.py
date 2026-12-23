@@ -18,6 +18,7 @@ command only.
 
 import argparse
 import json
+import os
 from pathlib import Path
 
 import matplotlib
@@ -42,19 +43,28 @@ def load(path: Path) -> dict:
     return json.loads(path.read_text(encoding="utf-8"))
 
 
-def main() -> None:
-    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--runs", type=Path, nargs="+", required=True, help="result files, one per seed (at most 3)")
-    parser.add_argument("--ref", nargs=2, action="append", default=[], metavar=("LABEL", "FILE"),
-                        help="a reference run drawn as a dashed line on the F1 panels; repeatable")
-    parser.add_argument("--title", help="figure title (default: the method name)")
-    parser.add_argument("--out", type=Path, required=True, help="image file to write, e.g. .png or .svg")
-    args = parser.parse_args()
-    if len(args.runs) > len(SERIES):
-        parser.error(f"at most {len(SERIES)} runs: more seeds would need colours that cannot be told apart")
+def style_axes(ax) -> None:
+    """Recessive grid and axes, shared by every figure of the report."""
+    ax.grid(axis="y", color=GRID, linewidth=0.8)
+    ax.set_axisbelow(True)
+    for side in ("top", "right"):
+        ax.spines[side].set_visible(False)
+    for side in ("left", "bottom"):
+        ax.spines[side].set_color(GRID)
 
-    runs = sorted((load(p) for p in args.runs), key=lambda r: r["config"]["seed"])
-    refs = [(label, load(Path(f))["scores"]["headline"]) for label, f in args.ref]
+
+def draw(runs: list[dict], refs: list[tuple[str, dict]], title: str | None, out: Path) -> None:
+    """Draw the four learning-curve panels and save them to `out`.
+
+    Args:
+        runs: Result records (parsed JSON) of one method, one per seed, at most 3.
+        refs: (label, scores headline) of reference runs for the F1 panels.
+        title: Figure title; None uses the method name.
+        out: Image file to write; its suffix picks the format.
+    """
+    if len(runs) > len(SERIES):
+        raise ValueError(f"at most {len(SERIES)} runs: more seeds would need colours that cannot be told apart")
+    runs = sorted(runs, key=lambda r: r["config"]["seed"])
     method = runs[0]["method"]
 
     plt.rcParams.update({"font.size": 10, "text.color": TEXT, "axes.labelcolor": TEXT_2,
@@ -63,7 +73,7 @@ def main() -> None:
     loss_axes = axes[0]
     loss_axes[0].sharey(loss_axes[1])  # both losses on one scale, to compare train with dev
 
-    for ax, (key, title) in zip(axes.flat, PANELS):
+    for ax, (key, panel_title) in zip(axes.flat, PANELS):
         for colour, run in zip(SERIES, runs):
             history = run["method_info"]["history"]
             epochs = [row["epoch"] for row in history]
@@ -79,26 +89,36 @@ def main() -> None:
             ax.annotate(f"{label} {value:.3f}", (1, value), xycoords=("axes fraction", "data"),
                         xytext=(-4, 4), textcoords="offset points", ha="right", va="bottom",
                         color=TEXT_2, fontsize=9)
-        ax.set_title(title, loc="left", fontsize=11, color=TEXT)
+        ax.set_title(panel_title, loc="left", fontsize=11, color=TEXT)
         ax.set_xlabel("Epoch")
-        ax.grid(axis="y", color=GRID, linewidth=0.8)
-        ax.set_axisbelow(True)
-        for side in ("top", "right"):
-            ax.spines[side].set_visible(False)
-        for side in ("left", "bottom"):
-            ax.spines[side].set_color(GRID)
+        style_axes(ax)
 
     handles, labels = axes[0, 0].get_legend_handles_labels()
     marker = Line2D([], [], marker="o", linestyle="", markersize=8, color=TEXT_2,
                     markeredgecolor="white", markeredgewidth=2)
     # Title on the first row, legend on its own row below it, so a long title never runs into it.
-    fig.suptitle(args.title or f"{method}: learning curves on dev", x=0.01, y=0.995, ha="left", fontsize=13)
+    fig.suptitle(title or f"{method}: learning curves on dev", x=0.01, y=0.995, ha="left", fontsize=13)
     fig.legend([*handles, marker], [*labels, "epoch kept by early stopping"], loc="upper left",
                ncol=len(handles) + 1, frameon=False, bbox_to_anchor=(0.005, 0.955))
     fig.tight_layout(rect=(0, 0, 1, 0.91))
-    args.out.parent.mkdir(parents=True, exist_ok=True)
-    fig.savefig(args.out, dpi=160, facecolor="white")
-    print(f"Wrote {args.out}")
+    out.parent.mkdir(parents=True, exist_ok=True)
+    fig.savefig(out, dpi=160, facecolor="white")
+    plt.close(fig)
+    print(f"Wrote {os.path.relpath(out)}")
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--runs", type=Path, nargs="+", required=True, help="result files, one per seed (at most 3)")
+    parser.add_argument("--ref", nargs=2, action="append", default=[], metavar=("LABEL", "FILE"),
+                        help="a reference run drawn as a dashed line on the F1 panels; repeatable")
+    parser.add_argument("--title", help="figure title (default: the method name)")
+    parser.add_argument("--out", type=Path, required=True, help="image file to write, e.g. .png or .svg")
+    args = parser.parse_args()
+
+    runs = [load(p) for p in args.runs]
+    refs = [(label, load(Path(f))["scores"]["headline"]) for label, f in args.ref]
+    draw(runs, refs, args.title, args.out)
 
 
 if __name__ == "__main__":
