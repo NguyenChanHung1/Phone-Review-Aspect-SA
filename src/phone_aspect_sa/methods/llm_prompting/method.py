@@ -98,14 +98,17 @@ class LLMPrompting(BaseMethod):
             raise ValueError("no training review has a GENERAL label")
         self.fallback_polarity_ = Counter(general).most_common(1)[0][0]
         self.examples_ = []
+        self.example_ids_ = []
         if self.prompt == "few-shot":
             chosen = select_examples(train, self.k, seed=self.seed)
             self.examples_ = [(self.preprocess(r.text), dict(r.aspects)) for r in chosen]
+            self.example_ids_ = [r.id for r in chosen]
         self.client_ = ChatClient(self.model, concurrency=self.concurrency)
         return self
 
     def predict(self, reviews):
         texts = self.texts(reviews)
+        truncated_before = self.client_.truncated
         if self.prompt == "three-hop":
             answers = self._three_hop(texts)
         else:
@@ -114,10 +117,11 @@ class LLMPrompting(BaseMethod):
 
         labels = [parse_labels(answer) for answer in answers]
         self.unreadable_ = sum(label is None for label in labels)
+        self.truncated_ = self.client_.truncated - truncated_before
         client = self.client_
         print(
             f"{self.model} {self.prompt}: {client.sent} requests sent, {client.cached} from cache, "
-            f"{client.truncated} cut at the token limit, {self.unreadable_} unreadable answers",
+            f"{self.truncated_} cut at the token limit, {self.unreadable_} unreadable answers",
             file=sys.stderr,
         )
         predictions = []
@@ -125,6 +129,17 @@ class LLMPrompting(BaseMethod):
             aspects = aspects or {}
             predictions.append(Prediction(review.id, aspects.get(GENERAL, self.fallback_polarity_), aspects))
         return predictions
+
+    def run_info(self) -> dict:
+        """Answers that could not be read or were cut, and the few-shot examples shown.
+
+        `truncated_answers` counts every hop of the three-hop style.
+        """
+        return {
+            "unreadable_answers": self.unreadable_,
+            "truncated_answers": self.truncated_,
+            "few_shot_examples": self.example_ids_,
+        }
 
     def _three_hop(self, texts: list[str]) -> list[str]:
         """Ask the three hops in turn, each with the earlier turns; return the last answers."""

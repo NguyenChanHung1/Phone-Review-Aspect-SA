@@ -153,7 +153,10 @@ class ChatClient:
         if not self._checked:
             served = [m.id for m in self._client.models.list().data]
             if self.model not in served:
-                raise RuntimeError(f"the server serves {served}, not {self.model!r}")
+                raise RuntimeError(
+                    f"the server serves {served}, not {self.model!r}; stop it and start the right model, "
+                    f"e.g. scripts/serve_llm.sh {self.model}"
+                )
             self._checked = True
         return self._client
 

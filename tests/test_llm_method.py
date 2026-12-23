@@ -162,3 +162,14 @@ def test_runner_end_to_end_and_from_cache(server, tiny_data, tmp_path):
     again = run("llm-prompting", config={"prompt": "few-shot", "k": 2}, **dirs)
     assert len(server.calls) == sent  # every answer came from the cache
     assert again["scores"] == result["scores"]
+    info = result["method_info"]
+    assert info["unreadable_answers"] == 1  # "tạm ổn" gets "not json"
+    assert info["truncated_answers"] == 0
+    assert len(info["few_shot_examples"]) == 2
+    assert all(i.startswith("train-") for i in info["few_shot_examples"])
+
+
+def test_run_info_counts_unreadable_answers(server):
+    method = LLMPrompting().fit(TRAIN)
+    method.predict(DEV)
+    assert method.run_info() == {"unreadable_answers": 1, "truncated_answers": 0, "few_shot_examples": []}
