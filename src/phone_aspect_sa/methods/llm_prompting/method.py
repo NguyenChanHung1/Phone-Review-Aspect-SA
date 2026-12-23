@@ -109,7 +109,8 @@ class LLMPrompting(BaseMethod):
         if self.prompt == "three-hop":
             answers = self._three_hop(texts)
         else:
-            answers = self.client_.complete([direct_messages(t, self.examples_) for t in texts], **self._options(json=True))
+            chats = [direct_messages(t, self.examples_) for t in texts]
+            answers = self.client_.complete(chats, desc=self.prompt, **self._options(json=True))
 
         labels = [parse_labels(answer) for answer in answers]
         self.unreadable_ = sum(label is None for label in labels)
@@ -128,13 +129,13 @@ class LLMPrompting(BaseMethod):
     def _three_hop(self, texts: list[str]) -> list[str]:
         """Ask the three hops in turn, each with the earlier turns; return the last answers."""
         chats = [three_hop_messages(t) for t in texts]
-        for step in THREE_HOP_STEPS[1:]:
-            replies = self.client_.complete(chats, **self._options(json=False))
+        for hop, step in enumerate(THREE_HOP_STEPS[1:], start=1):
+            replies = self.client_.complete(chats, desc=f"three-hop {hop}/3", **self._options(json=False))
             chats = [
                 [*chat, {"role": "assistant", "content": reply}, {"role": "user", "content": step}]
                 for chat, reply in zip(chats, replies)
             ]
-        return self.client_.complete(chats, **self._options(json=True))
+        return self.client_.complete(chats, desc="three-hop 3/3", **self._options(json=True))
 
     def _options(self, json: bool) -> dict:
         """Request options: greedy sampling, and a JSON schema for JSON answers."""

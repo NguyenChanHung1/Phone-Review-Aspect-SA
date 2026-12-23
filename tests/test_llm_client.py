@@ -1,4 +1,5 @@
 import json
+import time
 from types import SimpleNamespace
 
 import pytest
@@ -12,15 +13,17 @@ MODEL = "Qwen/Qwen3-14B-AWQ"
 class FakeServer:
     """Stands in for openai.OpenAI: replies with the last user message in upper case."""
 
-    def __init__(self, served=(MODEL,), fail_on=None, finish_reason="stop"):
+    def __init__(self, served=(MODEL,), fail_on=None, finish_reason="stop", delay=0.0):
         self.calls = []
         self.fail_on = fail_on
+        self.delay = delay
         self.finish_reason = finish_reason
         self.models = SimpleNamespace(list=lambda: SimpleNamespace(data=[SimpleNamespace(id=m) for m in served]))
         self.chat = SimpleNamespace(completions=SimpleNamespace(create=self.create))
 
     def create(self, model, messages, **options):
         self.calls.append((model, messages, options))
+        time.sleep(self.delay)
         text = messages[-1]["content"]
         if text == self.fail_on:
             raise ConnectionError("server down")
@@ -71,14 +74,35 @@ def test_duplicate_requests_are_sent_once(tmp_path):
     assert len(server.calls) == 2
 
 
-def test_failure_keeps_received_replies(tmp_path):
-    client = ChatClient(MODEL, cache_dir=tmp_path, client=FakeServer(fail_on="b"), concurrency=1)
+def test_failure_stops_sending_and_keeps_received_replies(tmp_path):
+    texts = [f"r{i}" for i in range(50)]
+    failing = FakeServer(fail_on="r1", delay=0.01)
+    client = ChatClient(MODEL, cache_dir=tmp_path, client=failing, concurrency=1)
     with pytest.raises(ConnectionError):
-        client.complete(chats("a", "b", "c"))
+        client.complete(chats(*texts))
+    # Requests still queued are cancelled; one already picked up may finish.
+    assert len(failing.calls) <= 3
     server = FakeServer()
     resumed = ChatClient(MODEL, cache_dir=tmp_path, client=server)
-    assert resumed.complete(chats("a", "b", "c")) == ["A", "B", "C"]
-    assert [messages[-1]["content"] for _, messages, _ in server.calls] == ["b"]
+    assert resumed.complete(chats(*texts)) == [t.upper() for t in texts]
+    answered = len(failing.calls) - 1  # every call but the failed one was cached
+    assert len(server.calls) == 50 - answered
+
+
+def test_progress_bar_counts_sent_requests_only(tmp_path, capsys):
+    client = ChatClient(MODEL, cache_dir=tmp_path, client=FakeServer())
+    client.complete(chats("a", "b"), desc="zero-shot")
+    assert "zero-shot" in capsys.readouterr().err
+    client.complete(chats("a", "b"), desc="again")  # all cached: no bar
+    assert "again" not in capsys.readouterr().err
+
+
+def test_desc_is_not_part_of_the_key(tmp_path):
+    server = FakeServer()
+    client = ChatClient(MODEL, cache_dir=tmp_path, client=server)
+    client.complete(chats("a"), desc="one", temperature=0)
+    client.complete(chats("a"), desc="two", temperature=0)
+    assert len(server.calls) == 1
 
 
 def test_cut_off_cache_line_is_skipped(tmp_path):

@@ -20,9 +20,10 @@ import hashlib
 import json
 import os
 import re
+import sys
 import threading
 from collections.abc import Mapping, Sequence
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 
 BASE_URL_ENV = "LLM_BASE_URL"
@@ -94,11 +95,15 @@ class ChatClient:
                     continue
                 self._cache[record["key"]] = record
 
-    def complete(self, conversations: Sequence[Sequence[Mapping]], **options) -> list[str]:
+    def complete(self, conversations: Sequence[Sequence[Mapping]], *, desc: str = "", **options) -> list[str]:
         """Get the model's reply to each conversation.
+
+        Requests not in the cache are sent with a progress bar on stderr. The
+        first failed request stops the rest from being sent.
 
         Args:
             conversations: Message lists in the OpenAI chat format.
+            desc: Label of the progress bar.
             **options: Passed to `chat.completions.create`, e.g. temperature,
                 max_tokens, response_format, extra_body. Part of the cache key.
 
@@ -115,8 +120,19 @@ class ChatClient:
         missing = {key: messages for key, messages in zip(keys, conversations) if key not in self._cache}
         if missing:
             client = self._connect()
-            with ThreadPoolExecutor(self.concurrency) as pool:
-                list(pool.map(lambda item: self._send(client, *item, options), missing.items()))
+            from tqdm import tqdm
+
+            bar = tqdm(total=len(missing), desc=desc or self.model, unit="req", file=sys.stderr, dynamic_ncols=True)
+            with ThreadPoolExecutor(self.concurrency) as pool, bar:
+                futures = [pool.submit(self._send, client, key, messages, options) for key, messages in missing.items()]
+                try:
+                    for future in as_completed(futures):
+                        future.result()
+                        bar.update()
+                except BaseException:  # a failed request or Ctrl-C: send nothing more
+                    for future in futures:
+                        future.cancel()
+                    raise
         self.cached += len(keys) - len(missing)
         records = [self._cache[key] for key in keys]
         self.truncated += sum(r.get("finish_reason") == "length" for r in records)
