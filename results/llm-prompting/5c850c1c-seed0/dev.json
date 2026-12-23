@@ -14,14 +14,30 @@
   "uses_star": false,
   "train_fraction": 1.0,
   "train_size": 7786,
-  "created": "2026-12-23T06:29:28+00:00",
+  "created": "2026-12-23T09:16:34+00:00",
   "git": {
-    "commit": "7d6b47145554c424312bf7cffa639a505f6e1953",
-    "dirty": true
+    "commit": "4807254c600da2dceaafe8d8b3d9e1645c6d0e21",
+    "dirty": false
   },
   "seconds": {
-    "fit": 0.02,
-    "predict": 0.08
+    "fit": 0.05,
+    "predict": 0.1
+  },
+  "method_info": {
+    "unreadable_answers": 0,
+    "truncated_answers": 0,
+    "few_shot_examples": [
+      "train-00270",
+      "train-04582",
+      "train-01666",
+      "train-05990",
+      "train-06580",
+      "train-06752",
+      "train-01225",
+      "train-06232",
+      "train-03802",
+      "train-03459"
+    ]
   },
   "predictions_file": "/data/msc-ds-ai/web-mining/phone-rv-aspect-sa/outputs/llm-prompting/5c850c1c-seed0/dev.jsonl",
   "scores": {

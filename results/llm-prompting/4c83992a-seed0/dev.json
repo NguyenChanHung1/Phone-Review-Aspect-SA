@@ -14,14 +14,19 @@
   "uses_star": false,
   "train_fraction": 1.0,
   "train_size": 7786,
-  "created": "2026-12-23T06:28:40+00:00",
+  "created": "2026-12-23T09:16:34+00:00",
   "git": {
-    "commit": "7d6b47145554c424312bf7cffa639a505f6e1953",
+    "commit": "4807254c600da2dceaafe8d8b3d9e1645c6d0e21",
     "dirty": false
   },
   "seconds": {
-    "fit": 0.02,
-    "predict": 0.02
+    "fit": 0.04,
+    "predict": 0.03
+  },
+  "method_info": {
+    "unreadable_answers": 0,
+    "truncated_answers": 0,
+    "few_shot_examples": []
   },
   "predictions_file": "/data/msc-ds-ai/web-mining/phone-rv-aspect-sa/outputs/llm-prompting/4c83992a-seed0/dev.jsonl",
   "scores": {
