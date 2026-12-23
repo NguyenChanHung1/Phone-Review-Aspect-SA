@@ -1,0 +1,657 @@
+{
+  "method": "cnn-kim",
+  "run_id": "66e5c623-seed0",
+  "split": "dev",
+  "seed": 0,
+  "config": {
+    "seed": 0,
+    "emb_dim": 300,
+    "filter_sizes": [
+      3,
+      4,
+      5
+    ],
+    "n_filters": 100,
+    "dropout": 0.5,
+    "lr": 0.001,
+    "batch_size": 50,
+    "max_epochs": 30,
+    "patience": 5,
+    "min_freq": 2,
+    "max_len": 128,
+    "balanced": true
+  },
+  "polarity_source": "polarity head of the shared CNN, trained on the reviews with a GENERAL label",
+  "uses_star": false,
+  "train_fraction": 1.0,
+  "train_size": 7786,
+  "created": "2026-12-23T13:02:53+00:00",
+  "git": {
+    "commit": "ab0de3f38fb42c46079ac30b092d7a171b679bce",
+    "dirty": true
+  },
+  "seconds": {
+    "fit": 609.33,
+    "predict": 0.82
+  },
+  "method_info": {
+    "best_epoch": 25,
+    "epochs_run": 30,
+    "vocab_size": 3763,
+    "n_parameters": 1502143,
+    "device": "cpu",
+    "train_seconds": 609.3,
+    "history": [
+      {
+        "epoch": 1,
+        "train_loss": 2.53386,
+        "dev_loss": 1.76652,
+        "dev_polarity_macro_f1": 0.63599,
+        "dev_aspect_macro_f1": 0.46725,
+        "dev_pair_macro_f1": 0.26424,
+        "seconds": 22.79
+      },
+      {
+        "epoch": 2,
+        "train_loss": 1.80998,
+        "dev_loss": 1.63678,
+        "dev_polarity_macro_f1": 0.65011,
+        "dev_aspect_macro_f1": 0.51691,
+        "dev_pair_macro_f1": 0.31934,
+        "seconds": 25.18
+      },
+      {
+        "epoch": 3,
+        "train_loss": 1.55007,
+        "dev_loss": 1.53253,
+        "dev_polarity_macro_f1": 0.74321,
+        "dev_aspect_macro_f1": 0.54131,
+        "dev_pair_macro_f1": 0.3298,
+        "seconds": 19.35
+      },
+      {
+        "epoch": 4,
+        "train_loss": 1.38143,
+        "dev_loss": 1.61863,
+        "dev_polarity_macro_f1": 0.76979,
+        "dev_aspect_macro_f1": 0.54999,
+        "dev_pair_macro_f1": 0.35224,
+        "seconds": 19.26
+      },
+      {
+        "epoch": 5,
+        "train_loss": 1.21305,
+        "dev_loss": 1.51468,
+        "dev_polarity_macro_f1": 0.69706,
+        "dev_aspect_macro_f1": 0.58709,
+        "dev_pair_macro_f1": 0.3593,
+        "seconds": 20.0
+      },
+      {
+        "epoch": 6,
+        "train_loss": 1.11171,
+        "dev_loss": 1.61225,
+        "dev_polarity_macro_f1": 0.76278,
+        "dev_aspect_macro_f1": 0.62479,
+        "dev_pair_macro_f1": 0.39147,
+        "seconds": 19.31
+      },
+      {
+        "epoch": 7,
+        "train_loss": 1.02885,
+        "dev_loss": 1.55758,
+        "dev_polarity_macro_f1": 0.73779,
+        "dev_aspect_macro_f1": 0.60414,
+        "dev_pair_macro_f1": 0.39614,
+        "seconds": 21.0
+      },
+      {
+        "epoch": 8,
+        "train_loss": 0.91833,
+        "dev_loss": 1.59521,
+        "dev_polarity_macro_f1": 0.74759,
+        "dev_aspect_macro_f1": 0.66419,
+        "dev_pair_macro_f1": 0.4171,
+        "seconds": 25.15
+      },
+      {
+        "epoch": 9,
+        "train_loss": 0.83773,
+        "dev_loss": 1.79676,
+        "dev_polarity_macro_f1": 0.72891,
+        "dev_aspect_macro_f1": 0.62016,
+        "dev_pair_macro_f1": 0.39311,
+        "seconds": 20.73
+      },
+      {
+        "epoch": 10,
+        "train_loss": 0.77346,
+        "dev_loss": 1.71906,
+        "dev_polarity_macro_f1": 0.74487,
+        "dev_aspect_macro_f1": 0.63612,
+        "dev_pair_macro_f1": 0.40564,
+        "seconds": 21.19
+      },
+      {
+        "epoch": 11,
+        "train_loss": 0.74633,
+        "dev_loss": 1.91734,
+        "dev_polarity_macro_f1": 0.75503,
+        "dev_aspect_macro_f1": 0.69442,
+        "dev_pair_macro_f1": 0.44403,
+        "seconds": 23.81
+      },
+      {
+        "epoch": 12,
+        "train_loss": 0.71346,
+        "dev_loss": 1.82662,
+        "dev_polarity_macro_f1": 0.76323,
+        "dev_aspect_macro_f1": 0.6551,
+        "dev_pair_macro_f1": 0.42417,
+        "seconds": 20.39
+      },
+      {
+        "epoch": 13,
+        "train_loss": 0.68163,
+        "dev_loss": 1.78327,
+        "dev_polarity_macro_f1": 0.76919,
+        "dev_aspect_macro_f1": 0.69084,
+        "dev_pair_macro_f1": 0.44697,
+        "seconds": 18.68
+      },
+      {
+        "epoch": 14,
+        "train_loss": 0.64952,
+        "dev_loss": 1.80452,
+        "dev_polarity_macro_f1": 0.77069,
+        "dev_aspect_macro_f1": 0.70689,
+        "dev_pair_macro_f1": 0.46028,
+        "seconds": 19.44
+      },
+      {
+        "epoch": 15,
+        "train_loss": 0.61251,
+        "dev_loss": 1.93757,
+        "dev_polarity_macro_f1": 0.77944,
+        "dev_aspect_macro_f1": 0.71724,
+        "dev_pair_macro_f1": 0.4524,
+        "seconds": 20.31
+      },
+      {
+        "epoch": 16,
+        "train_loss": 0.58221,
+        "dev_loss": 1.90596,
+        "dev_polarity_macro_f1": 0.77446,
+        "dev_aspect_macro_f1": 0.72755,
+        "dev_pair_macro_f1": 0.45842,
+        "seconds": 18.94
+      },
+      {
+        "epoch": 17,
+        "train_loss": 0.56126,
+        "dev_loss": 1.85007,
+        "dev_polarity_macro_f1": 0.77282,
+        "dev_aspect_macro_f1": 0.73007,
+        "dev_pair_macro_f1": 0.47363,
+        "seconds": 19.14
+      },
+      {
+        "epoch": 18,
+        "train_loss": 0.57103,
+        "dev_loss": 2.02671,
+        "dev_polarity_macro_f1": 0.79862,
+        "dev_aspect_macro_f1": 0.71687,
+        "dev_pair_macro_f1": 0.47525,
+        "seconds": 19.28
+      },
+      {
+        "epoch": 19,
+        "train_loss": 0.53239,
+        "dev_loss": 2.0318,
+        "dev_polarity_macro_f1": 0.78463,
+        "dev_aspect_macro_f1": 0.72833,
+        "dev_pair_macro_f1": 0.4787,
+        "seconds": 20.34
+      },
+      {
+        "epoch": 20,
+        "train_loss": 0.53192,
+        "dev_loss": 2.08324,
+        "dev_polarity_macro_f1": 0.79298,
+        "dev_aspect_macro_f1": 0.73535,
+        "dev_pair_macro_f1": 0.46956,
+        "seconds": 19.81
+      },
+      {
+        "epoch": 21,
+        "train_loss": 0.50213,
+        "dev_loss": 2.27645,
+        "dev_polarity_macro_f1": 0.77085,
+        "dev_aspect_macro_f1": 0.73773,
+        "dev_pair_macro_f1": 0.47706,
+        "seconds": 19.41
+      },
+      {
+        "epoch": 22,
+        "train_loss": 0.50675,
+        "dev_loss": 2.17298,
+        "dev_polarity_macro_f1": 0.77942,
+        "dev_aspect_macro_f1": 0.73863,
+        "dev_pair_macro_f1": 0.48473,
+        "seconds": 18.31
+      },
+      {
+        "epoch": 23,
+        "train_loss": 0.49319,
+        "dev_loss": 1.99948,
+        "dev_polarity_macro_f1": 0.72343,
+        "dev_aspect_macro_f1": 0.69598,
+        "dev_pair_macro_f1": 0.45691,
+        "seconds": 18.12
+      },
+      {
+        "epoch": 24,
+        "train_loss": 0.46438,
+        "dev_loss": 2.26305,
+        "dev_polarity_macro_f1": 0.77333,
+        "dev_aspect_macro_f1": 0.73438,
+        "dev_pair_macro_f1": 0.4822,
+        "seconds": 18.14
+      },
+      {
+        "epoch": 25,
+        "train_loss": 0.45128,
+        "dev_loss": 2.19501,
+        "dev_polarity_macro_f1": 0.74507,
+        "dev_aspect_macro_f1": 0.74262,
+        "dev_pair_macro_f1": 0.48659,
+        "seconds": 18.16
+      },
+      {
+        "epoch": 26,
+        "train_loss": 0.45168,
+        "dev_loss": 2.30758,
+        "dev_polarity_macro_f1": 0.71955,
+        "dev_aspect_macro_f1": 0.73363,
+        "dev_pair_macro_f1": 0.4747,
+        "seconds": 19.08
+      },
+      {
+        "epoch": 27,
+        "train_loss": 0.44757,
+        "dev_loss": 2.77535,
+        "dev_polarity_macro_f1": 0.72714,
+        "dev_aspect_macro_f1": 0.74186,
+        "dev_pair_macro_f1": 0.46014,
+        "seconds": 21.99
+      },
+      {
+        "epoch": 28,
+        "train_loss": 0.49992,
+        "dev_loss": 2.54705,
+        "dev_polarity_macro_f1": 0.73479,
+        "dev_aspect_macro_f1": 0.72395,
+        "dev_pair_macro_f1": 0.46476,
+        "seconds": 20.91
+      },
+      {
+        "epoch": 29,
+        "train_loss": 0.44965,
+        "dev_loss": 2.48494,
+        "dev_polarity_macro_f1": 0.74347,
+        "dev_aspect_macro_f1": 0.7278,
+        "dev_pair_macro_f1": 0.46127,
+        "seconds": 20.05
+      },
+      {
+        "epoch": 30,
+        "train_loss": 0.48475,
+        "dev_loss": 2.52706,
+        "dev_polarity_macro_f1": 0.72381,
+        "dev_aspect_macro_f1": 0.74069,
+        "dev_pair_macro_f1": 0.46601,
+        "seconds": 18.49
+      }
+    ]
+  },
+  "predictions_file": "E:\\HUST\\Master of Science in Data Science\\IT4868E - Web Mining\\08-Bài tập lớn\\Phone-Review-Aspect-SA\\outputs\\cnn-kim\\66e5c623-seed0\\dev.jsonl",
+  "scores": {
+    "n_reviews": 1112,
+    "polarity": {
+      "n": 689,
+      "macro_f1": 0.7450724015640017,
+      "accuracy": 0.8940493468795355,
+      "per_class": {
+        "positive": {
+          "precision": 0.9408396946564885,
+          "recall": 0.9337121212121212,
+          "f1": 0.9372623574144486,
+          "support": 528
+        },
+        "neutral": {
+          "precision": 0.4146341463414634,
+          "recall": 0.5,
+          "f1": 0.4533333333333333,
+          "support": 34
+        },
+        "negative": {
+          "precision": 0.8548387096774194,
+          "recall": 0.8346456692913385,
+          "f1": 0.8446215139442231,
+          "support": 127
+        }
+      },
+      "confusion": {
+        "labels": [
+          "positive",
+          "neutral",
+          "negative"
+        ],
+        "rows_are": "gold",
+        "matrix": [
+          [
+            493,
+            20,
+            15
+          ],
+          [
+            14,
+            17,
+            3
+          ],
+          [
+            17,
+            4,
+            106
+          ]
+        ]
+      }
+    },
+    "aspect_detection": {
+      "macro_f1": 0.7426248346369031,
+      "per_aspect": {
+        "SCREEN": {
+          "precision": 0.5175879396984925,
+          "recall": 0.8512396694214877,
+          "f1": 0.64375,
+          "support": 121
+        },
+        "CAMERA": {
+          "precision": 0.8073654390934845,
+          "recall": 0.9628378378378378,
+          "f1": 0.8782742681047766,
+          "support": 296
+        },
+        "FEATURES": {
+          "precision": 0.7422907488986784,
+          "recall": 0.884514435695538,
+          "f1": 0.807185628742515,
+          "support": 381
+        },
+        "BATTERY": {
+          "precision": 0.9568627450980393,
+          "recall": 0.9682539682539683,
+          "f1": 0.9625246548323472,
+          "support": 504
+        },
+        "PERFORMANCE": {
+          "precision": 0.7587786259541984,
+          "recall": 0.8539518900343642,
+          "f1": 0.8035569927243331,
+          "support": 582
+        },
+        "STORAGE": {
+          "precision": 0.42857142857142855,
+          "recall": 0.42857142857142855,
+          "f1": 0.42857142857142855,
+          "support": 14
+        },
+        "DESIGN": {
+          "precision": 0.43010752688172044,
+          "recall": 0.8556149732620321,
+          "f1": 0.5724508050089445,
+          "support": 187
+        },
+        "PRICE": {
+          "precision": 0.7009063444108762,
+          "recall": 0.9206349206349206,
+          "f1": 0.7958833619210978,
+          "support": 252
+        },
+        "GENERAL": {
+          "precision": 0.8122270742358079,
+          "recall": 0.8098693759071117,
+          "f1": 0.811046511627907,
+          "support": 689
+        },
+        "SER&ACC": {
+          "precision": 0.66189111747851,
+          "recall": 0.7965517241379311,
+          "f1": 0.7230046948356808,
+          "support": 290
+        }
+      }
+    },
+    "aspect_polarity": {
+      "macro_f1": 0.4865939945152137,
+      "micro_f1": 0.6720994475138121,
+      "per_label": {
+        "SCREEN#positive": {
+          "precision": 0.6025641025641025,
+          "recall": 0.7580645161290323,
+          "f1": 0.6714285714285714,
+          "support": 62
+        },
+        "SCREEN#neutral": {
+          "precision": 0.0,
+          "recall": 0.0,
+          "f1": 0.0,
+          "support": 12
+        },
+        "SCREEN#negative": {
+          "precision": 0.32432432432432434,
+          "recall": 0.7659574468085106,
+          "f1": 0.45569620253164556,
+          "support": 47
+        },
+        "CAMERA#positive": {
+          "precision": 0.7473118279569892,
+          "recall": 0.8081395348837209,
+          "f1": 0.776536312849162,
+          "support": 172
+        },
+        "CAMERA#neutral": {
+          "precision": 0.35714285714285715,
+          "recall": 0.4166666666666667,
+          "f1": 0.38461538461538464,
+          "support": 36
+        },
+        "CAMERA#negative": {
+          "precision": 0.552,
+          "recall": 0.7840909090909091,
+          "f1": 0.647887323943662,
+          "support": 88
+        },
+        "FEATURES#positive": {
+          "precision": 0.5737704918032787,
+          "recall": 0.6086956521739131,
+          "f1": 0.5907172995780591,
+          "support": 115
+        },
+        "FEATURES#neutral": {
+          "precision": 0.1864406779661017,
+          "recall": 0.3333333333333333,
+          "f1": 0.2391304347826087,
+          "support": 33
+        },
+        "FEATURES#negative": {
+          "precision": 0.652014652014652,
+          "recall": 0.7639484978540773,
+          "f1": 0.7035573122529645,
+          "support": 233
+        },
+        "BATTERY#positive": {
+          "precision": 0.8981818181818182,
+          "recall": 0.8151815181518152,
+          "f1": 0.8546712802768166,
+          "support": 303
+        },
+        "BATTERY#neutral": {
+          "precision": 0.3018867924528302,
+          "recall": 0.3137254901960784,
+          "f1": 0.3076923076923077,
+          "support": 51
+        },
+        "BATTERY#negative": {
+          "precision": 0.6703296703296703,
+          "recall": 0.8133333333333334,
+          "f1": 0.7349397590361446,
+          "support": 150
+        },
+        "PERFORMANCE#positive": {
+          "precision": 0.7671641791044777,
+          "recall": 0.7859327217125383,
+          "f1": 0.7764350453172205,
+          "support": 327
+        },
+        "PERFORMANCE#neutral": {
+          "precision": 0.2558139534883721,
+          "recall": 0.24444444444444444,
+          "f1": 0.25,
+          "support": 45
+        },
+        "PERFORMANCE#negative": {
+          "precision": 0.5379061371841155,
+          "recall": 0.7095238095238096,
+          "f1": 0.6119096509240246,
+          "support": 210
+        },
+        "STORAGE#positive": {
+          "precision": 0.5555555555555556,
+          "recall": 0.45454545454545453,
+          "f1": 0.5,
+          "support": 11
+        },
+        "STORAGE#neutral": {
+          "precision": 0.0,
+          "recall": 0.0,
+          "f1": 0.0,
+          "support": 1
+        },
+        "STORAGE#negative": {
+          "precision": 0.2,
+          "recall": 0.5,
+          "f1": 0.2857142857142857,
+          "support": 2
+        },
+        "DESIGN#positive": {
+          "precision": 0.5989304812834224,
+          "recall": 0.8296296296296296,
+          "f1": 0.6956521739130435,
+          "support": 135
+        },
+        "DESIGN#neutral": {
+          "precision": 0.0,
+          "recall": 0.0,
+          "f1": 0.0,
+          "support": 12
+        },
+        "DESIGN#negative": {
+          "precision": 0.16939890710382513,
+          "recall": 0.775,
+          "f1": 0.27802690582959644,
+          "support": 40
+        },
+        "PRICE#positive": {
+          "precision": 0.49514563106796117,
+          "recall": 0.7083333333333334,
+          "f1": 0.5828571428571429,
+          "support": 72
+        },
+        "PRICE#neutral": {
+          "precision": 0.6526946107784432,
+          "recall": 0.7569444444444444,
+          "f1": 0.7009646302250804,
+          "support": 144
+        },
+        "PRICE#negative": {
+          "precision": 0.36065573770491804,
+          "recall": 0.6111111111111112,
+          "f1": 0.4536082474226804,
+          "support": 36
+        },
+        "GENERAL#positive": {
+          "precision": 0.8188539741219963,
+          "recall": 0.8390151515151515,
+          "f1": 0.8288119738072965,
+          "support": 528
+        },
+        "GENERAL#neutral": {
+          "precision": 0.34285714285714286,
+          "recall": 0.35294117647058826,
+          "f1": 0.34782608695652173,
+          "support": 34
+        },
+        "GENERAL#negative": {
+          "precision": 0.6756756756756757,
+          "recall": 0.5905511811023622,
+          "f1": 0.6302521008403361,
+          "support": 127
+        },
+        "SER&ACC#positive": {
+          "precision": 0.7020408163265306,
+          "recall": 0.864321608040201,
+          "f1": 0.7747747747747747,
+          "support": 199
+        },
+        "SER&ACC#neutral": {
+          "precision": 0.13333333333333333,
+          "recall": 0.15384615384615385,
+          "f1": 0.14285714285714285,
+          "support": 13
+        },
+        "SER&ACC#negative": {
+          "precision": 0.34831460674157305,
+          "recall": 0.3974358974358974,
+          "f1": 0.3712574850299401,
+          "support": 78
+        }
+      }
+    },
+    "pr_auc": {
+      "polarity": {
+        "n": 689,
+        "macro_pr_auc": 0.7826155124161868,
+        "per_class": {
+          "positive": 0.9873228160961874,
+          "neutral": 0.4477173000208512,
+          "negative": 0.912806421131522
+        }
+      },
+      "aspect_detection": {
+        "macro_pr_auc": 0.8236687625790241,
+        "per_aspect": {
+          "SCREEN": 0.7939560389569321,
+          "CAMERA": 0.9482586288617965,
+          "FEATURES": 0.9145487920617107,
+          "BATTERY": 0.9784887873084056,
+          "PERFORMANCE": 0.897219386110317,
+          "STORAGE": 0.31561278323916514,
+          "DESIGN": 0.7653552347903433,
+          "PRICE": 0.8925831037136007,
+          "GENERAL": 0.8735040348641299,
+          "SER&ACC": 0.8571608358838405
+        }
+      }
+    },
+    "headline": {
+      "polarity_macro_f1": 0.7450724015640017,
+      "polarity_accuracy": 0.8940493468795355,
+      "aspect_macro_f1": 0.7426248346369031,
+      "pair_macro_f1": 0.4865939945152137,
+      "pair_micro_f1": 0.6720994475138121,
+      "polarity_pr_auc": 0.7826155124161868,
+      "aspect_pr_auc": 0.8236687625790241
+    }
+  }
+}
