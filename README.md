@@ -30,6 +30,7 @@ All methods share the same data and scoring. Encoders can override the shared te
 | Fine-tuned PhoBERT and ViSoBERT | Full train split | Review polarity, aspect sentiment |
 | ViT5 text-to-text with instructions, in the style of InstructABSA | Full train split | Review polarity, aspect sentiment |
 | LLM prompting: zero-shot, few-shot and three-hop chain of thought | 0 to 20 examples | Review polarity, aspect sentiment |
+| LLM fine-tuning: LoRA on a 4-bit chat model | Full train split | Review polarity, aspect sentiment |
 
 ## Evaluation
 
@@ -51,7 +52,8 @@ scripts/
   download_data.py        download UIT-ViSFD into data/raw/ and check it
   build_manifest.py       write or check data/manifest.json
   run.py                  fit a method, predict a split, score and save it
-  serve_llm.sh            serve a model with vLLM for LLM prompting
+  serve_llm.sh            serve a model with vLLM for LLM prompting and fine-tuning
+  sft_train.py            fine-tune a 4-bit chat model with LoRA
   evaluate.py             score a prediction file
   compare.py              compare two runs by paired bootstrap
 data/
@@ -183,6 +185,34 @@ The prompt styles are in [`prompts.py`](src/phone_aspect_sa/methods/llm_promptin
 - **three-hop:** three turns: which aspects the review evaluates, what opinion it holds on each, then the labels.
 
 Every answer is cached in `cache/llm/<model>.jsonl` under its request, so a repeated run gives the same predictions without a server, and an interrupted run resumes where it stopped. Delete the file to ask the model again. After changing any prompt text, increase `PROMPT_VERSION` in `prompts.py` so the new results get a new run id.
+
+## LLM fine-tuning
+
+The `llm-sft` method uses the same chat model after supervised fine-tuning on the train split. The 4-bit AWQ weights stay frozen; only LoRA matrices beside the linear layers are trained, so the base model is exactly the one prompted above. The prompt is short, since the model learns the annotation rules from the labels.
+
+Training and scoring are separate steps, and each needs the whole GPU:
+
+1. Train. [uv](https://docs.astral.sh/uv/) installs the training packages (PyTorch, PEFT, GPTQModel) in an environment of their own on the first run. Stop `serve_llm.sh` first.
+
+   ```
+   uv run --script scripts/sft_train.py --max-steps 50     # speed test: time per epoch and peak memory, saves nothing
+   uv run --script scripts/sft_train.py --until-epoch 1    # train one epoch, then stop
+   ```
+
+2. Serve the model with the adapter of that epoch, and score it on dev in a second terminal:
+
+   ```
+   scripts/serve_llm.sh Qwen/Qwen3-8B-AWQ checkpoints/llm-sft/qwen3-8b-awq-r16/epoch-1
+   uv run python scripts/run.py --method llm-sft --set epoch=1
+   ```
+
+3. If another epoch looks worthwhile, stop the server and continue where training stopped:
+
+   ```
+   uv run --script scripts/sft_train.py --until-epoch 2 --resume
+   ```
+
+The learning-rate schedule covers `--epochs` (3) from the start, so stopping after an epoch and resuming follows the same schedule as training without a break. `--help` lists the hyperparameters; give each setting its own `--name`, and score it with `--set run=<name>`. Settings, losses and time per epoch are in `checkpoints/llm-sft/<name>/sft.json` and are copied into the result file under `method_info`. Checkpoints are not tracked by git.
 
 ## CNN
 
