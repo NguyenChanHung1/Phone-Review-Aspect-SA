@@ -54,6 +54,7 @@ from phone_aspect_sa.runner import git_state
 for _name in ("HF_HOME", "HF_HUB_OFFLINE"):  # before transformers reads them
     if setting(_name):
         os.environ[_name] = setting(_name)
+os.environ["USE_HUB_KERNELS"] = "NO"  # else transformers downloads optional GPU code from the Hub
 
 import gptqmodel  # noqa: E402, F401  before the model loads: importing it halfway through fails
 import torch  # noqa: E402
