@@ -188,7 +188,7 @@ Every answer is cached in `cache/llm/<model>.jsonl` under its request, so a repe
 
 ## LLM fine-tuning
 
-The `llm-sft` method uses the same chat model after supervised fine-tuning on the train split. The 4-bit AWQ weights stay frozen; only LoRA matrices beside the linear layers are trained, so the base model is exactly the one prompted above. The prompt is short, since the model learns the annotation rules from the labels.
+The `llm-sft` method uses the same chat model after supervised fine-tuning on the train split. The 4-bit AWQ weights stay frozen; only LoRA matrices beside the attention layers are trained, so the base model is exactly the one prompted above. The prompt is short, since the model learns the annotation rules from the labels.
 
 Training and scoring are separate steps, and each needs the whole GPU:
 

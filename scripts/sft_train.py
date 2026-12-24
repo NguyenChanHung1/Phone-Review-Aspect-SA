@@ -71,7 +71,9 @@ from transformers import (  # noqa: E402
 )
 from transformers.trainer_callback import PrinterCallback, ProgressCallback  # noqa: E402
 
-LORA_LAYERS = ["q_proj", "k_proj", "v_proj", "o_proj", "gate_proj", "up_proj", "down_proj"]
+# Attention only. With LoRA on the MLP layers too, the outputs of the last MLP
+# grew a hundredfold within an epoch and training diverged, also at half the rate.
+LORA_LAYERS = ["q_proj", "k_proj", "v_proj", "o_proj"]
 
 
 def parse_args() -> argparse.Namespace:
@@ -153,8 +155,8 @@ class Diverged(Exception):
 class StopIfDiverged(TrainerCallback):
     """Raise Diverged on a NaN or infinite value, or when the loss climbs far above its lowest.
 
-    The quantized layers compute in float16: once training is unstable their
-    outputs overflow, every weight becomes NaN and the run cannot recover.
+    One update with a NaN gradient turns every weight into NaN, and the run
+    cannot recover.
     """
 
     FACTOR = 5  # two logged losses in a row this many times the lowest one
@@ -206,7 +208,7 @@ def write_json(path, data: dict) -> None:
 
 
 def load_model(args: argparse.Namespace):
-    """The frozen AWQ model, with trainable LoRA matrices beside its linear layers."""
+    """The frozen AWQ model, with trainable LoRA matrices beside its attention layers."""
     model = AutoModelForCausalLM.from_pretrained(
         args.model,
         dtype=torch.float16,
@@ -269,7 +271,7 @@ def main() -> int:
 
     if not args.resume:
         info = {key: getattr(args, key) for key in HYPERPARAMETERS}
-        info |= {"train_size": len(train), "git": git_state(), "history": []}
+        info |= {"lora_layers": LORA_LAYERS, "train_size": len(train), "git": git_state(), "history": []}
 
     set_seed(args.seed)  # Trainer seeds too late for the LoRA initialization
     model = load_model(args)
