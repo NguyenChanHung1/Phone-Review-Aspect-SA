@@ -214,6 +214,8 @@ Training and scoring are separate steps, and each needs the whole GPU:
 
 The learning-rate schedule covers `--epochs` (3) from the start, so stopping after an epoch and resuming follows the same schedule as training without a break. `--help` lists the hyperparameters; give each setting its own `--name`, and score it with `--set run=<name>`. Settings, losses and time per epoch are in `checkpoints/llm-sft/<name>/sft.json` and are copied into the result file under `method_info`. Checkpoints are not tracked by git.
 
+Training stops with an error, without saving the epoch, if it becomes unstable: a NaN value, or a loss that climbs to 5 times its lowest. Lower `--lr` and start again.
+
 ## CNN
 
 The `cnn-kim` method is the CNN of Kim (2014) for sentence classification, in its CNN-rand variant: the word embeddings start random and are learned with the network. One network predicts both tasks, from shared convolution features:

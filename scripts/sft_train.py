@@ -83,7 +83,8 @@ def parse_args() -> argparse.Namespace:
     group = parser.add_argument_group("hyperparameters, fixed when the run starts (--resume reads them from sft.json)")
     group.add_argument("--model", default="Qwen/Qwen3-8B-AWQ")
     group.add_argument("--epochs", type=int, default=3, help="length of the learning-rate schedule")
-    group.add_argument("--lr", type=float, default=2e-4)
+    group.add_argument("--lr", type=float, default=1e-4)
+    group.add_argument("--max-grad-norm", type=float, default=0.3, help="clip the gradient to this norm")
     group.add_argument("--rank", type=int, default=16)
     group.add_argument("--alpha", type=int, default=32)
     group.add_argument("--dropout", type=float, default=0.05)
@@ -95,7 +96,9 @@ def parse_args() -> argparse.Namespace:
     return parser.parse_args()
 
 
-HYPERPARAMETERS = ("model", "epochs", "lr", "rank", "alpha", "dropout", "batch_size", "grad_accum", "seed", "checkpointing")
+HYPERPARAMETERS = (
+    "model", "epochs", "lr", "max_grad_norm", "rank", "alpha", "dropout", "batch_size", "grad_accum", "seed", "checkpointing",
+)
 
 
 def collate(rows: list[dict]) -> dict[str, torch.Tensor]:
@@ -141,6 +144,36 @@ class Progress(TrainerCallback):
 
     def on_train_end(self, args, state, control, **kwargs):
         self.bar.close()
+
+
+class Diverged(Exception):
+    """Training went unstable, so its weights are not worth saving."""
+
+
+class StopIfDiverged(TrainerCallback):
+    """Raise Diverged on a NaN or infinite value, or when the loss climbs far above its lowest.
+
+    The quantized layers compute in float16: once training is unstable their
+    outputs overflow, every weight becomes NaN and the run cannot recover.
+    """
+
+    FACTOR = 5  # two logged losses in a row this many times the lowest one
+
+    def __init__(self) -> None:
+        self.lowest = math.inf
+        self.high = 0
+
+    def on_log(self, args, state, control, logs=None, **kwargs):
+        # The Trainer hides a NaN loss from the log, but not a NaN gradient.
+        for key in ("loss", "grad_norm", "eval_loss"):
+            if key in logs and not math.isfinite(logs[key]):
+                raise Diverged(f"{key} is {logs[key]} at step {state.global_step}")
+        if "loss" in logs:
+            loss = float(logs["loss"])
+            self.high = self.high + 1 if loss > self.FACTOR * self.lowest else 0
+            self.lowest = min(self.lowest, loss)
+            if self.high == 2:
+                raise Diverged(f"loss {loss:.4f} at step {state.global_step}, after a lowest of {self.lowest:.4f}")
 
 
 class Record(TrainerCallback):
@@ -253,6 +286,7 @@ def main() -> int:
             gradient_checkpointing=args.checkpointing,
             gradient_checkpointing_kwargs={"use_reentrant": False},
             learning_rate=args.lr,
+            max_grad_norm=args.max_grad_norm,
             lr_scheduler_type="linear",
             warmup_steps=0.03,  # share of all steps
             bf16=True,
@@ -272,6 +306,7 @@ def main() -> int:
     trainer.remove_callback(PrinterCallback)
     progress = Progress(stop_step)
     trainer.add_callback(progress)
+    trainer.add_callback(StopIfDiverged())
     if not args.max_steps:
         folder.mkdir(parents=True, exist_ok=True)
         write_json(run_file, info)
@@ -279,7 +314,12 @@ def main() -> int:
 
     torch.cuda.reset_peak_memory_stats()
     start = time.time()
-    trainer.train(resume_from_checkpoint=args.resume or None)
+    try:
+        trainer.train(resume_from_checkpoint=args.resume or None)
+    except Diverged as error:
+        progress.bar.close()
+        print(f"error: training diverged: {error}. This epoch was not saved; try a lower --lr.", file=sys.stderr)
+        return 1
     end = time.time()
     print(f"peak GPU memory {torch.cuda.max_memory_reserved() / 2**30:.1f} GiB", file=sys.stderr)
     if args.max_steps:
