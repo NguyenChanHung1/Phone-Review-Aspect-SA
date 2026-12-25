@@ -19,12 +19,12 @@
         {
           "id": "M1",
           "label": "Sentiment lexicon",
-          "run": null
+          "run": "results/lexicon/7b5797e6-seed0"
         },
         {
           "id": "M2",
           "label": "PMI semantic orientation",
-          "run": null
+          "run": "results/pmi/71909649-seed0"
         },
         {
           "id": "M3",
@@ -76,12 +76,12 @@
         {
           "id": "M1",
           "label": "Sentiment lexicon",
-          "run": null
+          "run": "results/lexicon/7b5797e6-seed0"
         },
         {
           "id": "M2",
           "label": "PMI semantic orientation",
-          "run": null
+          "run": "results/pmi/71909649-seed0"
         },
         {
           "id": "M3",
