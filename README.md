@@ -14,7 +14,7 @@ Review polarity:   positive
 Aspect sentiment:  DESIGN#Positive, BATTERY#Positive, CAMERA#Negative, PRICE#Negative
 ```
 
-**Status:** the runner supports the majority-class baseline, LLM prompting and [WP2's PhoBERT and ViSoBERT experiments](docs/wp2/README.md).
+**Status:** the runner supports the majority-class baseline, LLM prompting, [ViT5](#vit5) and [WP2's PhoBERT and ViSoBERT experiments](docs/wp2/README.md).
 
 ## Methods
 
@@ -215,6 +215,17 @@ Training and scoring are separate steps, and each needs the whole GPU:
 The learning-rate schedule covers `--epochs` (3) from the start, so stopping after an epoch and resuming follows the same schedule as training without a break. `--help` lists the hyperparameters; give each setting its own `--name`, and score it with `--set run=<name>`. Settings, losses and time per epoch are in `checkpoints/llm-sft/<name>/sft.json` and are copied into the result file under `method_info`. Checkpoints are not tracked by git.
 
 Training stops with an error, without saving the epoch, if it becomes unstable: a NaN value, or a loss that climbs to 5 times its lowest. Lower `--lr` and start again.
+
+## ViT5
+
+`scripts/vit5_train.py` fine-tunes ViT5-base to write the labels of a review, for example `BATTERY: positive; PRICE: neutral`. `--prompt` sets the input: `review` (the review alone), `definition` (after a task definition) or `examples` (after the definition and two labelled reviews). It needs a GPU with 16 GB and the VietAI/vit5-base weights; the three runs take about 6, 12 and 19 minutes on an RTX 4060 Ti.
+
+```bash
+uv run --extra wp2 python scripts/vit5_train.py --prompt definition
+uv run --extra wp2 python scripts/run.py --method vit5 --set prompt=definition   # dev
+```
+
+The committed results were made with torch 2.16.0 and transformers 4.57.6, not the versions in `uv.lock`. Checkpoints go to `checkpoints/vit5/` and are not in git. The instructions made no significant difference on test (`results/compare/rq6-*-test.json`).
 
 ## CNN
 
