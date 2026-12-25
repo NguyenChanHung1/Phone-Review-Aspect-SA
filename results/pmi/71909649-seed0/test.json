@@ -1,0 +1,96 @@
+{
+  "method": "pmi",
+  "run_id": "71909649-seed0",
+  "split": "test",
+  "seed": 0,
+  "config": {
+    "seed": 0,
+    "pos_seed": "tốt",
+    "neg_seed": "kém",
+    "min_freq": 5,
+    "smoothing": 0.01,
+    "neutral_threshold": 0.0,
+    "window_size": null,
+    "use_vi_tokenizer": false
+  },
+  "polarity_source": "Turney (2002) PMI semantic orientation from unlabeled train text",
+  "uses_star": false,
+  "train_fraction": 1.0,
+  "train_size": 7786,
+  "created": "2026-12-23T16:05:59+00:00",
+  "git": {
+    "commit": "d6d5d34cdbf361ba672200bacab7fd1e23b1d599",
+    "dirty": false
+  },
+  "seconds": {
+    "fit": 1.1,
+    "predict": 0.3
+  },
+  "method_info": {},
+  "predictions_file": "D:\\NCKH\\Học HUST\\Web mining\\Phone-Review-Aspect-SA\\outputs\\pmi\\71909649-seed0\\test.jsonl",
+  "scores": {
+    "n_reviews": 2224,
+    "polarity": {
+      "n": 1381,
+      "macro_f1": 0.5060207964102368,
+      "accuracy": 0.7842143374366402,
+      "per_class": {
+        "positive": {
+          "precision": 0.8888888888888888,
+          "recall": 0.8446215139442231,
+          "f1": 0.8661899897854954,
+          "support": 1004
+        },
+        "neutral": {
+          "precision": 0.0,
+          "recall": 0.0,
+          "f1": 0.0,
+          "support": 83
+        },
+        "negative": {
+          "precision": 0.550351288056206,
+          "recall": 0.7993197278911565,
+          "f1": 0.651872399445215,
+          "support": 294
+        }
+      },
+      "confusion": {
+        "labels": [
+          "positive",
+          "neutral",
+          "negative"
+        ],
+        "rows_are": "gold",
+        "matrix": [
+          [
+            848,
+            0,
+            156
+          ],
+          [
+            47,
+            0,
+            36
+          ],
+          [
+            59,
+            0,
+            235
+          ]
+        ]
+      }
+    },
+    "aspect_detection": null,
+    "aspect_polarity": null,
+    "pr_auc": null,
+    "headline": {
+      "polarity_macro_f1": 0.5060207964102368,
+      "polarity_accuracy": 0.7842143374366402,
+      "aspect_macro_f1": null,
+      "pair_macro_f1": null,
+      "pair_micro_f1": null,
+      "polarity_pr_auc": null,
+      "aspect_pr_auc": null
+    }
+  }
+}

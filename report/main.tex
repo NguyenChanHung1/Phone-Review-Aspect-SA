@@ -1,0 +1,414 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T5]{fontenc}
+\usepackage[vietnamese,english]{babel}
+\usepackage{geometry}
+\geometry{margin=2.3cm}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{hyperref}
+\usepackage{xcolor}
+\usepackage{multirow}
+\usepackage{caption}
+\usepackage{subcaption}
+\usepackage{float}
+\usepackage{array}
+
+\hypersetup{
+    colorlinks=true,
+    linkcolor=blue!60!black,
+    citecolor=blue!60!black,
+    urlcolor=blue!60!black
+}
+
+\title{\textbf{Aspect-Based Sentiment Analysis for Vietnamese Smartphone Reviews: \\ A Unified Benchmark from Lexicons and Classical Baselines to Vietnamese Transformers and Quantized LLMs}}
+\author{HUST Web Mining Research Team}
+\date{December 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Aspect-based sentiment analysis (ABSA) on Vietnamese e-commerce reviews requires resolving colloquial abbreviations (\textit{teencode}), multi-clause negation scope, severe class imbalance in the \texttt{neutral} polarity (12.2\% of aspect-polarity pairs and 6.0\% of overall \texttt{GENERAL} labels), and sparse rare aspects such as \texttt{STORAGE} (0.4\% of test pairs). We present a unified, leakage-free empirical study on the official UIT-ViSFD smartphone review benchmark ($11{,}122$ reviews, 10 aspects, 3 polarities) built on the shared \texttt{infra-v2} evaluation harness. Across identical hidden-label text-only inputs, dev-only tuning, and single-pass test evaluation logged in \texttt{results/test\_log.jsonl}, we benchmark eight method families: Majority and Star-Rating baselines (M0), a public Vietnamese sentiment lexicon (M1), unsupervised Turney (2002) PMI semantic orientation (M2), TF-IDF with Logistic Regression (M3), Kim (2014) TextCNN (M4), fine-tuned Vietnamese encoders PhoBERT (M5a) and ViSoBERT (M5b), an instruction-tuned ViT5 text-to-text slot (M6, pending WP3 confirmation), and quantized large language model prompting with \texttt{Qwen3-8B-AWQ} and \texttt{Qwen3-14B-AWQ} via vLLM (M7). On the official test split ($n=2{,}224$ for T2; $n=1{,}381$ for T1), supervised text models decisively surpass the star-rating rule ($0.647$ T1 Macro-F1; TF-IDF+LogReg improves by $+0.129$, $p<0.001$ via paired bootstrap). Fine-tuned Vietnamese encoders achieve the strongest overall performance: ViSoBERT leads review polarity Macro-F1 ($0.853$), accuracy ($0.947$), and aspect detection Macro-F1 ($0.887$), while PhoBERT leads aspect-polarity Macro-F1 ($0.711$) and Micro-F1 ($0.828$), both beating TF-IDF+LogReg ($0.776$ / $0.816$ / $0.542$) by large margins. In sample-efficiency experiments, PhoBERT surpasses 10-shot \texttt{Qwen3-14B-AWQ} ($0.778$ / $0.840$ / $0.620$) using only 10\% of labeled reviews ($779$) on T1 and 25\% ($1{,}946$) on all three tasks simultaneously. Finally, our few-shot prompting ablation reveals that \texttt{Qwen3-14B-AWQ} few-shot ($k=10$) outperforms both zero-shot ($0.726$ / $0.830$ / $0.609$) and three-hop chain-of-thought prompting ($0.689$ / $0.828$ / $0.615$) on test, and our plug-and-play error analysis script quantifies five recurring linguistic failure modes on verified test examples.
+\end{abstract}
+
+\section{Introduction}
+Online product reviews on Vietnamese e-commerce platforms rarely express a single, uniform sentiment. A buyer frequently praises battery endurance and design while criticizing low-light photography or software bugs within the same two-sentence comment. For example, one verified UIT-ViSFD test review (\texttt{test-02028}) notes that the phone operates smoothly yet suffers rapid battery drain and an unresponsive fingerprint sensor. Reducing such nuanced feedback to a single document-level score discards the actionable aspect-level evidence needed by manufacturers, merchants, and prospective buyers. Aspect-Based Sentiment Analysis (ABSA) addresses this limitation by jointly identifying which product aspects are evaluated and classifying the sentiment polarity expressed toward each mentioned aspect.
+
+Vietnamese smartphone reviews compound standard ABSA challenges with language-specific and social-media phenomena. Users routinely omit diacritics, compress words into \textit{teencode} (e.g., \textit{ko}, \textit{k}, \textit{đc}, \textit{sp}, \textit{ok}), mix English technical terms with colloquial Vietnamese idioms, and construct long-range contrastive clauses anchored by \textit{nhưng} (but), \textit{tuy nhiên} (however), or \textit{dù} (although). Furthermore, real-world review corpora exhibit steep class imbalance: positive ratings dominate both overall assessments and aspect mentions, whereas neutral assessments—often reflecting balanced pros and cons—represent only a small minority of labels.
+
+In this study, we conduct a rigorous, apples-to-apples comparison on the UIT-ViSFD dataset~\cite{phan2021uitvisfd}, unifying five work packages (WP1--WP5) under a single leakage-free repository infrastructure (\texttt{infra-v2}). Unlike fragmented benchmarks where different models rely on inconsistent splits, preprocessing pipelines, or star-rating leakage, our harness enforces three core methodological guarantees:
+\begin{enumerate}
+    \item \textbf{Strict text-only input isolation:} Every method receives review objects processed by \texttt{hide\_labels()}, stripping all ground-truth annotations and the \texttt{n\_star} field. Only the designated M0 \texttt{star-rule} reference baseline is permitted to inspect star ratings.
+    \item \textbf{Dev-only tuning and logged single-pass test evaluation:} All hyperparameters, prompt styles, thresholds, and checkpoints are chosen exclusively on the official dev split ($1{,}112$ reviews). Test evaluations require the explicit \texttt{--final} flag and append an immutable JSON record (including git commit hash, dirty status, configuration, and headline metrics) to \texttt{results/test\_log.jsonl}.
+    \item \textbf{Unsupervised and lexicon provenance:} The M1 sentiment lexicon is compiled solely from general-purpose Vietnamese sentiment resources without inspecting UIT-ViSFD dev or test labels, while M2 Turney PMI estimates word semantic orientations strictly from unlabeled training review texts.
+\end{enumerate}
+
+\subsection{Research Questions}
+Our experimental design is organized around six research questions aligned with the group assignment:
+\begin{itemize}
+    \item \textbf{RQ1 (Text against star ratings):} How much do text-only models improve over—or fall behind—the discrete star-rating rule (M0 \texttt{star-rule}) on overall review polarity (T1), and is the gain of classical supervised text classification (M3 TF-IDF+LogReg) over stars statistically significant under paired bootstrap testing?
+    \item \textbf{RQ2 (Method families and failure modes):} How do all eight model families (M0--M7) rank across T1, T2a, and T2b on the official UIT-ViSFD test split? What are the characteristic failure modes of each family with respect to rare aspects (e.g., \texttt{STORAGE}, \texttt{SCREEN}, \texttt{DESIGN}) and the minority \texttt{neutral} polarity?
+    \item \textbf{RQ3 (Fine-tuned Vietnamese encoders vs.\ classical baseline):} Do fine-tuned Vietnamese transformer encoders M5 (PhoBERT and ViSoBERT) outperform the strong classical TF-IDF+LogReg baseline (M3) on all three Macro-F1 metrics (T1, T2a, and T2b), and how do PhoBERT (with PyVi word segmentation) and ViSoBERT (raw social-media text) compare across polarities and aspects?
+    \item \textbf{RQ4 (Sample efficiency):} How do supervised models scale across nested stratified training subsets ($1\%$, $10\%$, $25\%$, $50\%$, and $100\%$)? What is the minimum share of labeled training reviews required for PhoBERT (M5a) to surpass the 10-shot quantized LLM baseline (\texttt{Qwen3-14B-AWQ}, M7) on each task and across all three tasks jointly?
+    \item \textbf{RQ5 (LLM scale, prompting strategy, and shot count — M7):} Under quantized local vLLM serving (\texttt{Qwen3-8B-AWQ} and \texttt{Qwen3-14B-AWQ}), how do zero-shot, few-shot ($k=10$), and three-hop chain-of-thought prompting compare on dev and test? How sensitive is \texttt{Qwen3-14B-AWQ} to the number of in-context exemplars $k \in \{1, 3, 5, 10, 20\}$?
+    \item \textbf{RQ6 (Instruction tuning for text-to-text ABSA — M6 ViT5):} In InstructABSA-style sequence-to-sequence generation with ViT5, how do instruction variants (\texttt{none}, \texttt{task\_def}, and \texttt{task\_def\_2shot}) affect output parseability (targeting $\le 2\%$ unparseable outputs) and test F1 under a single-seed evaluation protocol? (Because official WP3 runs have not yet been merged into \texttt{results/vit5/}, our pipeline provides a plug-and-play table slot ready for immediate automatic population.)
+\end{itemize}
+
+\subsection{Summary of Contributions}
+First, we integrate official WP1 (\texttt{llm-prompting}), WP2 (\texttt{phobert} and \texttt{visobert}), WP4 (\texttt{star-rule}, \texttt{tfidf-logreg}, \texttt{cnn-kim}, and paired bootstrap comparisons), and newly implemented WP5 (\texttt{lexicon} and \texttt{pmi}) results into one consistent, verified report with zero number discrepancies. Second, we contribute plug-and-play implementations of \texttt{scripts/error\_analysis.py} and \texttt{scripts/build\_wp5\_report\_assets.py}, enabling deterministic regeneration of all seven LaTeX tables, all four publication-quality figures (PDF and PNG), and the sampled error audit in a single command. Third, we provide detailed qualitative error analysis grounded strictly in verified UIT-ViSFD test reviews and highlight the methodological limitations separating single-seed, single-LLM-family benchmarks from fully converged multi-seed studies.
+
+\section{Related Work}
+
+\paragraph{Lexicon-Based and Unsupervised Sentiment Analysis.}
+Early opinion-mining systems relied on manually curated sentiment dictionaries paired with syntactic negation heuristics, as well as corpus-based semantic orientation estimation. Turney~\cite{turney2002thumbs} introduced Pointwise Mutual Information and Information Retrieval (PMI-IR) to score candidate words and phrases by contrasting their co-occurrence with positive versus negative anchor seeds (e.g., \textquotedblleft{}excellent\textquotedblright{} vs.\ \textquotedblleft{}poor\textquotedblright{}). In Vietnamese, Vu and Park~\cite{vu2014vietsentiwordnet} constructed VietSentiWordNet from Vietnamese dictionary glosses, laying groundwork for lexicon-based baselines that require zero task-specific labeled training data. While transparent and fast, lexicon and PMI methods operate primarily at the document level and struggle with domain-specific idioms, implicit factual complaints, and aspect-level sentiment conflicts.
+
+\paragraph{Classical Linear and Shallow Neural Models.}
+Supervised bag-of-$n$-grams models—particularly TF-IDF weighting paired with regularized Logistic Regression—remain surprisingly resilient baselines for text classification and multi-label aspect detection, especially when word boundaries are preserved and class imbalance is countered via balanced sample weights. In shallow deep learning, Kim~\cite{kim2014convolutional} demonstrated that parallel 1D convolutions of varying filter widths (e.g., 3, 4, and 5 tokens) with max-over-time pooling capture salient local phrases effectively on sentence-level sentiment benchmarks. On noisy multi-label reviews, however, both linear $n$-grams and randomly initialized CNNs lack contextualized subword representations and long-range attention across clauses.
+
+\paragraph{Pre-trained Vietnamese Encoders.}
+Pre-trained masked language models revolutionized Vietnamese NLP by providing deep contextual representations. PhoBERT~\cite{nguyen2020phobert} adapts RoBERTa pre-trained on a large corpus of standard Vietnamese Wikipedia and news text, requiring upstream word segmentation (such as RDRSegmenter or PyVi) to join multi-syllable Vietnamese words with underscores. Recognizing that social-media and e-commerce reviews differ sharply from edited news text due to missing diacritics, slang, and \textit{teencode}, ViSoBERT~\cite{nguyen2023visobert} pre-trains an XLM-RoBERTa backbone directly on Vietnamese social-media corpora without requiring external word segmentation. Comparing both paradigms on UIT-ViSFD clarifies the trade-off between explicit word segmentation and social-media domain pre-training.
+
+\paragraph{Text-to-Text ABSA and In-Context LLM Prompting.}
+Generative formulations cast ABSA as sequence-to-sequence mapping from raw text to structured label strings. InstructABSA~\cite{scaria2024instructabsa} showed that prepending explicit task definitions and brief demonstrations to instruction-tuned encoder-decoder models improves aspect term extraction and polarity classification. For Vietnamese, ViT5~\cite{phan2022vit5} provides a strong pretrained T5 encoder-decoder architecture suited for this paradigm. Most recently, instruction-tuned decoder-only large language models (LLMs) such as the Qwen family~\cite{yang2025qwen3} enable zero-shot, few-shot, and multi-step chain-of-thought (CoT) ABSA without gradient updates, served efficiently on commodity 16\,GB GPUs via AWQ 4-bit quantization and vLLM~\cite{kwon2023vllm}. However, systematic head-to-head comparisons between quantized LLMs, classical baselines, and fine-tuned encoders under matched evaluation budgets on Vietnamese ABSA remain scarce.
+
+\section{Task Formulation, Dataset, and Shared Infrastructure}
+
+\subsection{Dataset: UIT-ViSFD}
+All experiments use the official splits of UIT-ViSFD~\cite{phan2021uitvisfd}, a benchmark of $11{,}122$ Vietnamese smartphone reviews collected from e-commerce platforms and manually annotated with aspect-polarity pairs alongside a discrete 1--5 star rating (\texttt{n\_star}). Table~\ref{tab:dataset-stats} summarizes the exact counts recorded in \texttt{data/manifest.json}. The dataset defines 10 canonical aspects: \texttt{SCREEN}, \texttt{CAMERA}, \texttt{FEATURES}, \texttt{BATTERY}, \texttt{PERFORMANCE}, \texttt{STORAGE}, \texttt{DESIGN}, \texttt{PRICE}, \texttt{GENERAL}, and \texttt{SER\&ACC} (service and accessories), plus an auxiliary \texttt{OTHERS} flag excluded from the 10-aspect F1 evaluation.
+
+\begin{table}[t]
+\centering
+\small
+\caption{UIT-ViSFD official split statistics verified from \texttt{data/manifest.json}. SHA-256 checksums for \texttt{Train.csv}, \texttt{Dev.csv}, and \texttt{Test.csv} are verified before every run.}
+\label{tab:dataset-stats}
+\begin{tabular}{lrrr}
+\toprule
+Statistic & Train & Dev & Test \\
+\midrule
+File size (bytes) & 2,240,007 & 309,271 & 636,268 \\
+Total reviews & 7,786 & 1,112 & 2,224 \\
+Reviews with \texttt{GENERAL} (T1 scored) & 4,866 & 689 & 1,381 \\
+Reviews with \texttt{OTHERS} flag & 1,694 & 251 & 513 \\
+Total aspect-polarity pairs & 23,872 & 3,316 & 6,722 \\
+Unparsed gold labels & 0 & 0 & 0 \\
+\midrule
+\texttt{GENERAL}: positive / neutral / negative & 3,627 / 290 / 949 & 528 / 34 / 127 & 1,004 / 83 / 294 \\
+Pairs: positive / neutral / negative & 13,505 / 2,903 / 7,464 & 1,924 / 381 / 1,011 & 3,695 / 817 / 2,210 \\
+\midrule
+Star rating: 1 / 2 / 3 & 1,271 / 567 / 1,012 & 172 / 81 / 156 & 388 / 181 / 258 \\
+Star rating: 4 / 5 & 1,266 / 3,670 & 188 / 515 & 397 / 1,000 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Two structural properties of UIT-ViSFD strongly shape model behavior:
+\begin{itemize}
+    \item \textbf{Severe polarity imbalance:} On overall \texttt{GENERAL} polarity (T1), \texttt{positive} constitutes 74.5\% of training reviews ($3{,}627/4{,}866$) and 72.7\% of test reviews ($1{,}004/1{,}381$), whereas \texttt{neutral} accounts for only 6.0\% of train ($290$) and 6.0\% of test ($83$). Across all 30 aspect-polarity pairs (T2b), \texttt{positive} accounts for 56.6\% of training pairs ($13{,}505/23{,}872$), \texttt{negative} for 31.3\% ($7{,}464$), and \texttt{neutral} for 12.2\% ($2{,}903$).
+    \item \textbf{Long-tail aspect distribution:} Mention frequency spans nearly two orders of magnitude across aspects. Table~\ref{tab:aspect-dist} details review counts per aspect across all splits. \texttt{GENERAL} ($4{,}866$ train), \texttt{PERFORMANCE} ($4{,}140$), and \texttt{BATTERY} ($3{,}604$) appear frequently, whereas \texttt{SCREEN} ($949$) is moderately rare and \texttt{STORAGE} occurs in only $91$ train, $14$ dev, and $27$ test reviews (just 3 \texttt{STORAGE\#neutral} test pairs).
+\end{itemize}
+
+\begin{table}[t]
+\centering
+\small
+\caption{Review-level aspect mention counts in UIT-ViSFD across official splits (from \texttt{data/manifest.json}). Percentage columns report share of total reviews in each split.}
+\label{tab:aspect-dist}
+\begin{tabular}{lrrrrrr}
+\toprule
+Aspect & Train $n$ & Train (\%) & Dev $n$ & Dev (\%) & Test $n$ & Test (\%) \\
+\midrule
+GENERAL & 4,866 & 62.5\% & 689 & 62.0\% & 1,381 & 62.1\% \\
+PERFORMANCE & 4,140 & 53.2\% & 582 & 52.3\% & 1,172 & 52.7\% \\
+BATTERY & 3,604 & 46.3\% & 504 & 45.3\% & 1,014 & 45.6\% \\
+FEATURES & 2,642 & 33.9\% & 381 & 34.3\% & 711 & 32.0\% \\
+CAMERA & 2,146 & 27.6\% & 296 & 26.6\% & 588 & 26.4\% \\
+PRICE & 2,061 & 26.5\% & 252 & 22.7\% & 569 & 25.6\% \\
+SER\&ACC & 1,995 & 25.6\% & 290 & 26.1\% & 593 & 26.7\% \\
+DESIGN & 1,378 & 17.7\% & 187 & 16.8\% & 398 & 17.9\% \\
+SCREEN & 949 & 12.2\% & 121 & 10.9\% & 269 & 12.1\% \\
+STORAGE & 91 & 1.2\% & 14 & 1.3\% & 27 & 1.2\% \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Evaluation Tasks and Metrics}
+Every method is evaluated on up to three tasks using \texttt{phone\_aspect\_sa.metrics.score}:
+\begin{enumerate}
+    \item \textbf{T1 (Review Polarity):} 3-class classification (\texttt{positive}, \texttt{neutral}, \texttt{negative}) scored strictly on reviews carrying a gold \texttt{GENERAL} label ($689$ dev, $1{,}381$ test). Reviews without \texttt{GENERAL} ($\sim$37.9\% of test) are excluded from T1 scoring. We report both Macro-F1 (primary, sensitive to \texttt{neutral}) and Accuracy.
+    \item \textbf{T2a (Aspect Detection):} Multi-label binary detection over the 10 canonical aspects, ignoring polarity. The headline metric is unweighted Macro-F1 across all 10 aspects.
+    \item \textbf{T2b (Aspect and Polarity):} Joint 30-label multi-label classification over all \texttt{ASPECT\#polarity} pairs. We report both Macro-F1 (primary tuning metric for T2-capable methods, penalizing poor performance on rare aspects and \texttt{neutral} pairs) and Micro-F1 (reflecting overall pair-level volume).
+\end{enumerate}
+Additionally, methods that emit calibrated probabilities (\texttt{tfidf-logreg} and \texttt{cnn-kim}) are automatically scored with threshold-free macro PR-AUC for polarity and aspect detection.
+
+\subsection{Shared Harness (\texttt{infra-v2})}
+The repository enforces standardized contracts across all work packages via \texttt{BaseMethod} (\texttt{src/phone\_aspect\_sa/base.py}), automatic method discovery in \texttt{scripts/run.py}, and automated contract verification in \texttt{tests/test\_methods\_contract.py}. Every run hashes its sorted hyperparameter dictionary plus random seed into a deterministic \texttt{run\_id}, stores predictions under \texttt{outputs/<method>/<run\_id>/<split>.jsonl}, and commits evaluation JSONs under \texttt{results/<method>/<run\_id>/<split>.json}. Shared text normalization applies Unicode NFC composition (essential because roughly 3\% of reviews encode Vietnamese diacritics in decomposed NFD form), lowercasing, spacing around emoticons, and common abbreviation normalization; methods with specialized tokenizers (such as PhoBERT, ViSoBERT, or LLMs) explicitly override \texttt{preprocess()}.
+
+For sample-efficiency experiments, \texttt{train\_subset(train, fraction)} constructs fixed, nested, stratified subsets ($1\% \subset 10\% \subset 25\% \subset 50\% \subset 100\%$) using \texttt{SUBSET\_SEED = 0}, stratified by \texttt{GENERAL} polarity (with a separate stratum for reviews lacking \texttt{GENERAL}). This yields exactly $77$ ($1\%$), $779$ ($10\%$), $1{,}946$ ($25\%$), $3{,}893$ ($50\%$), and $7{,}786$ ($100\%$) training reviews, ensuring every method trains on the identical subset at each fraction.
+
+Statistical significance between pairs of test runs is computed with \texttt{scripts/compare.py} using paired bootstrap resampling ($B=1{,}000$ resamples, seed 0), reporting the observed difference $\Delta = B - A$, its 95\% percentile confidence interval, and two-sided empirical $p$-value.
+
+\section{Methodology}
+We evaluate eight method families spanning zero-supervision heuristics, classical linear models, shallow convolutional networks, fine-tuned Vietnamese transformers, instruction-tuned text-to-text generation, and quantized LLM prompting. All 267 unit tests in the repository pass cleanly (4 skipped) under \texttt{uv run pytest}.
+
+\subsection{M0: Majority Class and Star-Rating Rule}
+The \texttt{majority} baseline predicts the most frequent training \texttt{GENERAL} polarity (\texttt{positive}) for every review and marks every aspect appearing in more than 50\% of training reviews (\texttt{GENERAL} and \texttt{PERFORMANCE}). It provides the floor for imbalanced classification accuracy and Macro-F1.
+
+The \texttt{star-rule} baseline (WP4, \texttt{uses\_star = True}) is the sole method permitted to read the review's discrete rating \texttt{n\_star}. It applies a deterministic mapping for T1 only: $n_{\text{star}} \in \{1, 2\} \mapsto \text{negative}$, $n_{\text{star}} = 3 \mapsto \text{neutral}$, and $n_{\text{star}} \in \{4, 5\} \mapsto \text{positive}$. Comparing text-only models against \texttt{star-rule} directly answers RQ1.
+
+\subsection{M1: Vietnamese Sentiment Lexicon (WP5)}
+Our \texttt{lexicon} method (\texttt{src/phone\_aspect\_sa/methods/lexicon.py}, T1 only) scores each normalized review by counting net positive minus negative sentiment hits from a curated public Vietnamese word list (83 positive entries, 86 negative entries, and 10 negation markers) compiled from standard public Vietnamese sentiment resources (VietSentiWordNet~\cite{vu2014vietsentiwordnet} and UIT-VSMEC emotion/sentiment vocabulary) without inspecting UIT-ViSFD dev or test labels. Multi-word phrases (e.g., \textit{tuyệt vời}, \textit{hài lòng}, \textit{đáng tiền}) are matched and masked before unigram counting to prevent double-counting.
+
+When \texttt{handle\_negation = True}, encountering any Vietnamese negator (\textit{không, ko, k, kg, khong, chẳng, chả, chưa, ít, đâu}) opens a forward window of \texttt{negation\_window = 2} tokens that flips the sign of the next sentiment unigram hit. The net integer score $s$ maps to \texttt{positive} if $s > m$, \texttt{negative} if $s < -m$, and \texttt{neutral} otherwise, where $m = \texttt{neutral\_margin}$. Dev tuning evaluated three configurations:
+\begin{itemize}
+    \item \texttt{7b5797e6-seed0} (\texttt{handle\_negation=True, neutral\_margin=0}): dev T1 Macro-F1 \textbf{0.561} (Acc 0.806) — selected for test.
+    \item \texttt{15df6d3f-seed0} (\texttt{handle\_negation=True, neutral\_margin=1}): dev T1 Macro-F1 0.561 (Acc 0.705; exact F1 0.5605 vs.\ 0.5608).
+    \item \texttt{e4a41ebe-seed0} (\texttt{handle\_negation=False, neutral\_margin=0}): dev T1 Macro-F1 0.555 (Acc 0.787), confirming negation handling contributes $+0.006$ Macro-F1 and $+0.019$ accuracy on dev.
+\end{itemize}
+
+\subsection{M2: Unsupervised Turney (2002) PMI Semantic Orientation (WP5)}
+Our \texttt{pmi} method (\texttt{src/phone\_aspect\_sa/methods/pmi.py}, T1 only) implements Turney's~\cite{turney2002thumbs} semantic orientation estimation strictly from unlabeled training texts, never accessing training polarity labels, aspect labels, or dev/test data (verified automatically by \texttt{test\_pmi\_unsupervised\_no\_label\_leakage}). Using Vietnamese anchor seeds \textit{\textquotedblleft{}tốt\textquotedblright{}} (positive) and \textit{\textquotedblleft{}kém\textquotedblright{}} (negative), each token $w$ with document frequency at least \texttt{min\_freq} receives semantic orientation:
+\begin{equation}
+\text{SO}(w) = \log_2 \frac{\bigl(\text{hits}(w, \text{tốt}) + \alpha\bigr)\bigl(\text{hits}(\text{kém}) + \alpha\bigr)}{\bigl(\text{hits}(w, \text{kém}) + \alpha\bigr)\bigl(\text{hits}(\text{tốt}) + \alpha\bigr)},
+\end{equation}
+where $\alpha$ is additive smoothing (\texttt{smoothing}). At inference time, a review's mean $\text{SO}(w)$ over known tokens is compared against $\pm \tau$ (\texttt{neutral\_threshold}). Dev tuning tested document-level versus window-10 co-occurrence and smoothing values:
+\begin{itemize}
+    \item \texttt{71909649-seed0} ($\alpha=0.01, \tau=0.0, \text{min\_freq}=5, \text{window}=\text{None}$): dev T1 Macro-F1 \textbf{0.486} (Acc 0.778) — selected for test.
+    \item \texttt{464e1ec2-seed0} ($\alpha=0.5, \tau=0.1, \text{min\_freq}=5, \text{window}=\text{None}$): dev T1 Macro-F1 0.479 (Acc 0.614).
+    \item \texttt{4e91a07e-seed0} ($\alpha=0.5, \tau=0.1, \text{min\_freq}=10, \text{window}=10$): dev T1 Macro-F1 0.411 (Acc 0.575).
+\end{itemize}
+Sharp document-level smoothing ($\alpha=0.01$) with zero neutral threshold outperformed window-based PMI and wider margins because \textit{\textquotedblleft{}tốt\textquotedblright{}} and \textit{\textquotedblleft{}kém\textquotedblright{}} are relatively sparse within 10-token spans.
+
+\subsection{M3: TF-IDF + Logistic Regression (WP4)}
+The classical supervised baseline \texttt{tfidf-logreg} (\texttt{src/phone\_aspect\_sa/methods/tfidf\_logreg/}) applies NFC normalization and lowercasing with a custom Unicode token pattern (\texttt{r"(?u)\textbackslash b\textbackslash w+\textbackslash b"}) so single-character negators like \textit{\textquotedblleft{}k\textquotedblright{}} are retained rather than dropped. Sublinear TF-IDF features feed 11 independent Logistic Regression classifiers sharing one vectorizer: 1 three-class classifier for \texttt{GENERAL} polarity (trained on reviews with \texttt{GENERAL}) and 10 four-class classifiers (\{\texttt{none}, \texttt{positive}, \texttt{neutral}, \texttt{negative}\}) for each aspect (trained on all reviews). All models use inverse-frequency class balancing (\texttt{balanced=True}). Dev tuning compared regularization strength and character $n$-grams:
+\begin{itemize}
+    \item \texttt{48318447-seed0} (\texttt{C=4.0, ngram\_max=2, min\_df=2, char\_ngrams=False}): dev T1 0.789, T2a 0.798, T2b Macro \textbf{0.517} (Micro 0.748) — selected for test.
+    \item \texttt{4eecf2fd-seed0} (\texttt{C=4.0, char\_ngrams=True}): dev T1 0.763, T2a 0.810, T2b Macro 0.513 (Micro 0.740).
+    \item \texttt{89c5c536-seed0} (\texttt{C=1.0, char\_ngrams=False}): dev T1 0.761, T2a 0.782, T2b Macro 0.507 (Micro 0.725).
+\end{itemize}
+Adding character 2--5 grams slightly aided aspect detection ($+0.012$ T2a) on dev but hurt T1 polarity ($-0.026$) and T2b pair Macro-F1 ($-0.004$), so the word unigram+bigram configuration (\texttt{C=4.0}) was finalized.
+
+\subsection{M4: Kim (2014) TextCNN (WP4)}
+The neural baseline \texttt{cnn-kim} (\texttt{src/phone\_aspect\_sa/methods/cnn\_kim/}) implements the CNN-rand architecture of Kim~\cite{kim2014convolutional} with learned 300-dimensional syllable embeddings (no external Vietnamese word vectors), three parallel convolution filter widths (\texttt{[3, 4, 5]} tokens, 100 filters each), max-over-time pooling, and 0.5 dropout. A single shared trunk branches into a 3-class T1 head and ten 4-class aspect heads, trained jointly with class-balanced cross-entropy using Adam (\texttt{lr=0.001, batch\_size=50, min\_freq=2, max\_len=128, max\_epochs=30, patience=5}). Early stopping selects the epoch maximizing dev T2b Macro-F1. On dev, seed 0 achieved T1 0.745, T2a 0.743, T2b Macro 0.487 (Micro 0.672); a seed-1 sanity check yielded T1 0.782, T2a 0.743, T2b Macro 0.486 (Micro 0.657), indicating notable T1 variance across random seeds despite nearly identical T2b Macro-F1.
+
+\subsection{M5: Fine-Tuned Vietnamese Encoders — PhoBERT and ViSoBERT (WP2)}
+Both M5 encoders (\texttt{src/phone\_aspect\_sa/methods/m5.py}, documented in \texttt{docs/wp2/report.md}) share an identical multi-aspect attention-pooling architecture: the transformer backbone learns ten distinct token-level attention distributions (one per aspect), feeding ten 4-class classifiers over \{\texttt{none}, \texttt{positive}, \texttt{neutral}, \texttt{negative}\}. For T2a, any predicted sentiment counts as an aspect mention; T2b additionally requires the exact polarity match. For T1, the model outputs the highest-scoring sentiment polarity for \texttt{GENERAL} even when \texttt{none} ranks first, matching the evaluator's \texttt{GENERAL}-present subset.
+
+PhoBERT (M5a) consumes normalized reviews segmented into words via PyVi, whereas ViSoBERT (M5b) consumes raw unsegmented review text to match its social-media pre-training. Because both the encoder backbone and text preprocessing differ simultaneously, comparisons between M5a and M5b reflect the combined pipeline rather than isolating word segmentation alone. Both models were trained on an RTX 3060 GPU with AdamW (encoder learning rate $3\times 10^{-5}$, head learning rate $10^{-3}$), batch size 32, maximum length 128 tokens, dropout 0.15, and static cross-entropy class weights of 0.23 for \texttt{none}, 1.0 for \texttt{positive}/\texttt{negative}, and 2.0 for \texttt{neutral} to counteract neutral scarcity. Checkpoint selection picked among epochs 1, 3, and 5 by dev T2b Macro-F1:
+\begin{itemize}
+    \item \textbf{PhoBERT (M5a):} First epoch 31.98\,s, peak VRAM 3{,}370\,MiB, selected epoch 3 (dev T2b Macro-F1 \textbf{0.652}, T1 0.855, T2a 0.879).
+    \item \textbf{ViSoBERT (M5b):} First epoch 33.34\,s, peak VRAM 2{,}955\,MiB, selected epoch 5 (dev T2b Macro-F1 \textbf{0.627}, T1 0.852, T2a 0.873).
+\end{itemize}
+
+\subsection{M6: ViT5 InstructABSA-Style Text-to-Text (Pending WP3 Slot)}
+Model family M6 adapts \texttt{VietAI/vit5-base}~\cite{phan2022vit5} to InstructABSA-style sequence-to-sequence ABSA~\cite{scaria2024instructabsa}, generating structured aspect-polarity outputs directly from text prompts. Three instruction variants are designated for RQ6 under a single-seed protocol: \texttt{none} (raw review only), \texttt{task\_def} (concise Vietnamese task definition), and \texttt{task\_def\_2shot} (task definition plus two in-context exemplars). Key evaluation criteria include an unparseable output rate $\le 2\%$ alongside T1, T2a, and T2b F1 scores. Because WP3 has not yet committed official JSONs to \texttt{results/vit5/}, our report generator renders a dedicated pending slot in Tables~\ref{tab:main-results} and~\ref{tab:vit5-ablation} that automatically populates once official WP3 files are placed in \texttt{results/vit5/}.
+
+\subsection{M7: Quantized LLM Prompting via vLLM (WP1)}
+WP1 implements \texttt{llm-prompting} (\texttt{src/phone\_aspect\_sa/methods/llm\_prompting/}) against any OpenAI-compatible server, serving quantized \texttt{Qwen/Qwen3-8B-AWQ} and \texttt{Qwen/Qwen3-14B-AWQ}~\cite{yang2025qwen3} locally with vLLM~\cite{kwon2023vllm} (greedy decoding, response caching keyed by request hash, prompt version 1, JSON output cap 256 tokens, intermediate CoT hop cap 512 tokens). No star ratings are passed. Three prompting styles are evaluated:
+\begin{itemize}
+    \item \textbf{Zero-shot:} A system prompt defining all 10 aspects and valid JSON schema, followed by the review text.
+    \item \textbf{Few-shot ($k$):} The same schema preceded by $k$ labeled training reviews formatted as earlier chat turns. Exemplars are selected deterministically by seed, prioritizing rare aspect-polarity pairs first so the model observes scarce classes like \texttt{STORAGE} and \texttt{neutral}.
+    \item \textbf{Three-hop CoT:} A three-turn reasoning chain asking the model (1) which aspects the review evaluates, (2) what opinion is expressed toward each aspect, and (3) the final structured JSON labels.
+\end{itemize}
+If the model omits \texttt{GENERAL} from its JSON prediction, T1 falls back to the most frequent training \texttt{GENERAL} polarity (\texttt{positive}); unparseable outputs default to empty aspect dictionaries. Note that while the initial project proposal referenced \texttt{Qwen2.5-14B-Instruct-AWQ}, WP1 deployed the newer \texttt{Qwen3-8B-AWQ} and \texttt{Qwen3-14B-AWQ} (int4 AWQ) checkpoints, which fit cleanly on a 16\,GB GPU.
+
+\section{Experimental Setup}
+All official runs use the fixed UIT-ViSFD splits ($7{,}786$ train / $1{,}112$ dev / $2{,}224$ test) and deterministic \texttt{--seed 0}. The repository contains 17 immutable entries in \texttt{results/test\_log.jsonl}: six WP1 LLM runs, two WP4 supervised baselines plus \texttt{star-rule}, six WP2 runs (PhoBERT at 1\%, 10\%, 25\%, 50\%, 100\%, and ViSoBERT at 100\%), and two WP5 runs (M1 \texttt{lexicon} and M2 \texttt{pmi}).
+
+Compute profiles differ by model family: M1 and M2 run in seconds on CPU; M3 fits in seconds on CPU; M4 trains on CPU/PyTorch with early stopping; M5 fine-tuning runs on an RTX 3060 GPU (~32--33\,s/epoch, ~3.0--3.4\,GB peak VRAM); and M7 runs quantized inference via vLLM on a 16\,GB GPU with 32 concurrent requests. All report tables and figures are regenerated reproducibly from the official JSON artifacts via a single script:
+\begin{quote}
+\texttt{uv run --with matplotlib python scripts/build\_wp5\_report\_assets.py}
+\end{quote}
+This script produces six LaTeX tables directly from the result JSONs, generates four deterministic PDF/PNG figure pairs (with PDF \texttt{CreationDate} suppressed for clean git diffs), and automatically invokes \texttt{scripts/error\_analysis.py} to emit the seventh table (\texttt{error\_analysis.tex}), Markdown summary, CSV error samples, and JSON summary.
+
+\section{Results and Discussion}
+
+\subsection{RQ1: Review Text Against Star Ratings}
+Table~\ref{tab:main-results} compiles the official test-split headline metrics across all evaluated families, and Figure~\ref{fig:model-comparison} visualizes Macro-F1 across T1, T2a, and T2b.
+
+\input{tables/main_results.tex}
+
+\begin{figure}[t]
+    \centering
+    \includegraphics[width=0.98\linewidth]{figures/model_comparison.pdf}
+    \caption{Official UIT-ViSFD test-split Macro-F1 comparison across model families (seed 0). T1-only baselines (M0 star-rule, M1 lexicon, M2 PMI) display only the blue T1 bar. $^{\ast}$Majority test values reflect the official reference.}
+    \label{fig:model-comparison}
+\end{figure}
+
+Using only the discrete star rating (M0 \texttt{star-rule}) yields \textbf{0.647} T1 Macro-F1 and \textbf{0.850} T1 accuracy on test. Unsupervised and dictionary-based text baselines fall modestly behind stars: M1 \texttt{lexicon} achieves \textbf{0.618} T1 Macro-F1 ($-0.029$ vs.\ stars, $0.816$ accuracy) and M2 \texttt{pmi} achieves \textbf{0.506} ($-0.141$ vs.\ stars, $0.784$ accuracy). Inspecting T1 per-class F1 exposes why: \texttt{pmi} collapses completely on \texttt{neutral} ($0.000$ F1, since \texttt{neutral\_threshold = 0.0} forbids neutral predictions except exact zero ties), while \texttt{lexicon} ($0.200$ \texttt{neutral} F1) slightly outperforms \texttt{star-rule} ($0.189$) on \texttt{neutral} but trails on \texttt{positive} ($0.900$ vs.\ $0.925$) and \texttt{negative} ($0.753$ vs.\ $0.827$).
+
+By contrast, \textbf{every supervised text model and every LLM prompting configuration beats the star-rating rule} on T1 Macro-F1:
+\begin{itemize}
+    \item \texttt{Qwen3-8B-AWQ} zero-shot reaches 0.673 ($+0.026$ over stars), rising to 0.717 ($+0.070$) with 10-shot prompting.
+    \item \texttt{cnn-kim} reaches 0.771 ($+0.124$, accuracy 0.900).
+    \item \texttt{tfidf-logreg} reaches 0.776 ($+0.129$, accuracy 0.905).
+    \item \texttt{Qwen3-14B-AWQ} few-shot ($k=10$) reaches 0.778 ($+0.131$, accuracy 0.892).
+    \item Fine-tuned encoders PhoBERT and ViSoBERT reach \textbf{0.851} ($+0.204$, accuracy 0.946) and \textbf{0.853} ($+0.206$, accuracy 0.947), respectively.
+\end{itemize}
+
+Table~\ref{tab:bootstrap-compare} reports WP4's paired bootstrap significance tests ($B=1{,}000$, seed 0). The gain of TF-IDF+LogReg (M3) over \texttt{star-rule} (M0) is highly significant on both T1 Macro-F1 ($\Delta = +0.129$, 95\% CI $[+0.086, +0.176]$, $p < 0.001$) and T1 accuracy ($\Delta = +0.055$, 95\% CI $[+0.035, +0.076]$, $p < 0.001$). Answering RQ1 decisively, Vietnamese review text contains rich evaluative cues—especially for hedging, 3-star complaints, and mixed 5-star reviews—that discrete star ratings cannot recover.
+
+\input{tables/bootstrap_compare.tex}
+
+\subsection{RQ2: Full Ranking, Per-Aspect Breakdown, and Failure Modes}
+Across all eight families in Table~\ref{tab:main-results}, models separate cleanly into four performance tiers by representation capacity and task supervision:
+\begin{enumerate}
+    \item \textbf{Tier 1 — Zero-training / Unlabeled baselines (M0--M2):} Majority collapses to \texttt{positive} ($0.281$ T1 Macro-F1 / $0.035$ T2b Macro-F1). M2 PMI ($0.506$ T1) suffers from sparse co-occurrence with only two seeds (\textit{\textquotedblleft{}tốt\textquotedblright{}}, \textit{\textquotedblleft{}kém\textquotedblright{}}) and zero recall on \texttt{neutral}. M1 Lexicon ($0.618$ T1) captures explicit sentiment adjectives and short-range negation, jumping $+0.057$ Macro-F1 from dev ($0.561$) to test ($0.618$), yet cannot model aspect structure or domain idioms. M0 \texttt{star-rule} ($0.647$ T1) remains the strongest non-textual baseline.
+    \item \textbf{Tier 2 — Classical linear and shallow neural (M3--M4):} Surprisingly, TF-IDF+LogReg (M3: $0.776$ / $0.816$ / $0.542$ / $0.740$) outperforms or ties CNN-Kim (M4: $0.771$ / $0.766$ / $0.504$ / $0.672$) on every metric. Paired bootstrap testing (Table~\ref{tab:bootstrap-compare}) confirms that while T1 differences are statistically indistinguishable ($\Delta = -0.005$, $p=0.712$ Macro-F1; $p=0.488$ Accuracy), TF-IDF+LogReg decisively beats CNN-Kim on aspect detection ($\Delta = -0.051$, $p<0.001$), pair Macro-F1 ($\Delta = -0.038$, $p<0.001$), and pair Micro-F1 ($\Delta = -0.068$, $p<0.001$). CNN-Kim also trails on threshold-free PR-AUC (polarity $0.812$ vs.\ $0.822$; aspect $0.835$ vs.\ $0.896$). Without pretrained embeddings, randomly initialized syllable filters overfit scarce aspects and misclassify multi-clause sentiment.
+    \item \textbf{Tier 3 — Quantized few-shot LLM prompting (M7):} With just 10 in-context examples and zero gradient updates, \texttt{Qwen3-14B-AWQ} ($0.778$ / $0.840$ / $0.620$ / $0.752$) surpasses full-data TF-IDF+LogReg on all three Macro-F1 metrics ($+0.002$ T1, $+0.024$ T2a, $+0.078$ T2b Macro-F1) and T2b Micro-F1 ($+0.012$). Even the smaller \texttt{Qwen3-8B-AWQ} ($0.595$ T2b Macro-F1) outperforms both M3 ($0.542$) and M4 ($0.504$) on aspect-polarity Macro-F1 despite lagging M3 on T1 accuracy ($0.828$ vs.\ $0.905$) due to its weaker \texttt{neutral} precision and recall.
+    \item \textbf{Tier 4 — Fine-tuned Vietnamese encoders (M5a--M5b):} PhoBERT ($0.851$ / $0.877$ / \textbf{0.711} / \textbf{0.828}) and ViSoBERT (\textbf{0.853} / \textbf{0.887} / $0.683$ / $0.824$) dominate the benchmark across every metric, outperforming 10-shot \texttt{Qwen3-14B-AWQ} by $+0.073$ to $+0.075$ on T1, $+0.037$ to $+0.047$ on T2a, and $+0.063$ to $+0.091$ on T2b Macro-F1.
+\end{enumerate}
+
+\paragraph{Per-Aspect Detection Analysis (T2a).}
+Table~\ref{tab:per-aspect} and Figure~\ref{fig:per-aspect-heatmap} expose strong, consistent stratification across the 10 aspects. High-signal hardware aspects achieve near-ceiling detection across almost every family: \texttt{BATTERY} ranges from $0.945$ (TF-IDF) to $0.970$ (ViSoBERT), and \texttt{CAMERA} ranges from $0.897$ (CNN-Kim) to $0.958$ (ViSoBERT). By contrast, \texttt{STORAGE} ($n=27$ test reviews, 1.2\% of the split) is the hardest aspect for every model, dropping to $0.586$ (CNN-Kim), $0.605$ (TF-IDF), $0.658$ (Qwen3-14B), $0.694$ (Qwen3-8B), $0.727$ (PhoBERT), and $0.767$ (ViSoBERT). Interestingly, \texttt{Qwen3-8B} and \texttt{Qwen3-14B} show a pronounced dip on \texttt{FEATURES} ($0.613$ and $0.755$) compared to TF-IDF ($0.830$), PhoBERT ($0.855$), and ViSoBERT ($0.868$), because zero/few-shot LLMs frequently confuse abstract software/feature mentions with \texttt{PERFORMANCE} or \texttt{GENERAL} without full fine-tuning on UIT-ViSFD's exact annotation guidelines.
+
+\input{tables/per_aspect_f1.tex}
+
+\begin{figure}[t]
+    \centering
+    \includegraphics[width=0.90\linewidth]{figures/per_aspect_heatmap.pdf}
+    \caption{Per-aspect detection F1 (T2a) heatmap on the official UIT-ViSFD test split ($n=2{,}224$). Support counts appear alongside each aspect label.}
+    \label{fig:per-aspect-heatmap}
+\end{figure}
+
+\paragraph{Per-Polarity Breakdown and the Macro--Micro Gap (T2b).}
+Across every T2-capable model, T2b Macro-F1 trails T2b Micro-F1 by 12 to 20 points: $0.542$ vs.\ $0.740$ for TF-IDF+LogReg ($\Delta = -0.198$), $0.504$ vs.\ $0.672$ for CNN-Kim ($-0.168$), $0.620$ vs.\ $0.752$ for Qwen3-14B ($-0.132$), $0.683$ vs.\ $0.824$ for ViSoBERT ($-0.141$), and $0.711$ vs.\ $0.828$ for PhoBERT ($-0.117$). Table~\ref{tab:polarity-breakdown} reveals the cause: averaging the 30 per-label F1 scores separately across the three polarities shows that \texttt{neutral} pairs lag \texttt{positive} pairs by 35 to 51 F1 points.
+
+\begin{table}[t]
+\centering
+\small
+\caption{Mean test-split F1 by polarity across official models. Left block: T2b \texttt{ASPECT\#polarity} F1 averaged over the 10 aspects per polarity. Right block: T1 \texttt{GENERAL} per-class F1 ($n=1{,}381$).}
+\label{tab:polarity-breakdown}
+\begin{tabular}{lccc|ccc}
+\toprule
+& \multicolumn{3}{c|}{T2b Mean F1 (10 aspects)} & \multicolumn{3}{c}{T1 \texttt{GENERAL} F1} \\
+Model & Pos & Neu & Neg & Pos & Neu & Neg \\
+\midrule
+M0: Star-rating rule & --- & --- & --- & 0.925 & 0.189 & 0.827 \\
+M1: Lexicon (WP5) & --- & --- & --- & 0.900 & 0.200 & 0.753 \\
+M2: Turney PMI (WP5) & --- & --- & --- & 0.866 & 0.000 & 0.652 \\
+\midrule
+M3: TF-IDF + LogReg & 0.760 & 0.248 & 0.618 & 0.946 & 0.503 & 0.878 \\
+M4: CNN-Kim & 0.718 & 0.263 & 0.531 & 0.942 & 0.497 & 0.874 \\
+M7: Qwen3-8B ($k=10$) & 0.782 & 0.334 & 0.669 & 0.880 & 0.363 & 0.908 \\
+M7: Qwen3-14B ($k=10$) & 0.793 & 0.344 & 0.721 & 0.930 & 0.468 & 0.936 \\
+M5b: ViSoBERT & 0.850 & 0.467 & 0.731 & \textbf{0.972} & \textbf{0.642} & 0.947 \\
+M5a: PhoBERT & \textbf{0.861} & \textbf{0.515} & \textbf{0.756} & \textbf{0.972} & 0.628 & \textbf{0.954} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The worst individual pairs across all models are consistently \texttt{neutral} classes on lower-support or diffuse aspects: TF-IDF+LogReg records $0.000$ F1 on \texttt{SCREEN\#neutral} ($n=17$), \texttt{STORAGE\#neutral} ($n=3$), and \texttt{SER\&ACC\#neutral} ($n=27$); CNN-Kim records $0.000$ on \texttt{STORAGE\#neutral} and $0.167$ on \texttt{SCREEN\#neutral}; Qwen3-14B records $0.188$ on \texttt{FEATURES\#neutral} ($n=52$) and $0.192$ on \texttt{DESIGN\#neutral} ($n=28$); ViSoBERT drops to $0.163$ on \texttt{SER\&ACC\#neutral} and $0.293$ on \texttt{FEATURES\#neutral}; and PhoBERT improves all four worst pairs, bottoming out at $0.245$ on \texttt{DESIGN\#neutral} and $0.256$ on \texttt{SER\&ACC\#neutral}. Notably, the same pattern explains why \texttt{Qwen3-14B} surpasses TF-IDF+LogReg by $+0.078$ on T2b Macro-F1 while leading by only $+0.012$ on Micro-F1: the LLM handles rare neutral aspect-polarity pairs ($0.344$ vs.\ $0.248$) far better than a bag-of-words classifier.
+
+\subsection{RQ3: Fine-Tuned Vietnamese Encoders (M5) Against TF-IDF+LogReg (M3)}
+Directly answering RQ3, \textbf{both fine-tuned Vietnamese encoders decisively outperform TF-IDF+LogReg (M3) on all three Macro-F1 metrics} on the official test split:
+\begin{itemize}
+    \item \textbf{T1 Review Polarity Macro-F1:} PhoBERT scores $0.851$ ($+0.075$ vs.\ M3's $0.776$) and ViSoBERT scores $0.853$ ($+0.077$). T1 accuracy rises from $0.905$ to $0.946$ ($+0.041$) and $0.947$ ($+0.042$), driven primarily by \texttt{neutral} F1 jumping from $0.503$ to $0.628$--$0.642$ and \texttt{negative} F1 rising from $0.878$ to $0.947$--$0.954$.
+    \item \textbf{T2a Aspect Detection Macro-F1:} PhoBERT scores $0.877$ ($+0.060$ vs.\ M3's $0.816$, exact $0.8766 - 0.8163 = +0.0603$) and ViSoBERT scores $0.887$ ($+0.071$). Gains are largest on rarer or implicit aspects: \texttt{STORAGE} ($+0.122$ to $+0.162$), \texttt{DESIGN} ($+0.109$ to $+0.117$), and \texttt{SCREEN} ($+0.101$ to $+0.111$).
+    \item \textbf{T2b Aspect-Polarity Macro-F1:} PhoBERT scores $0.711$ ($+0.169$ vs.\ M3's $0.542$) and ViSoBERT scores $0.683$ ($+0.141$). Pair Micro-F1 likewise rises from $0.740$ to $0.828$ ($+0.088$) and $0.824$ ($+0.084$).
+\end{itemize}
+
+Comparing the two encoders head-to-head reveals a nuanced, complementary split rather than a single dominant model. ViSoBERT edges PhoBERT on T1 Macro-F1 ($0.853$ vs.\ $0.851$, $+0.002$), T1 accuracy ($0.947$ vs.\ $0.946$), and T2a aspect detection ($0.887$ vs.\ $0.877$, $+0.011$), winning \textbf{8 of 10 individual aspects} in Table~\ref{tab:per-aspect} (including $+0.040$ on ultra-rare \texttt{STORAGE} and $+0.031$ on \texttt{SER\&ACC}). Its social-media pre-training gives a clear edge in recognizing informal aspect mentions, abbreviations, and colloquial phrasing. Conversely, PhoBERT leads on joint aspect-polarity T2b Macro-F1 by a substantial \textbf{$+0.028$} ($0.711$ vs.\ $0.683$) and T2b Micro-F1 by $+0.004$ ($0.828$ vs.\ $0.824$). Table~\ref{tab:polarity-breakdown} shows that PhoBERT's largest advantage occurs on \texttt{neutral} pairs ($0.515$ vs.\ $0.467$, $+0.048$), alongside $+0.025$ on \texttt{negative} pairs ($0.756$ vs.\ $0.731$) and $+0.011$ on \texttt{positive} pairs ($0.861$ vs.\ $0.850$). Because PhoBERT pairs PyVi word segmentation with a separate backbone, this divergence cannot isolate segmentation alone from pre-training corpus effects.
+
+\subsection{RQ4: Sample Efficiency Learning Curves}
+Table~\ref{tab:learning-curve} and Figure~\ref{fig:learning-curve} report learning curves across five nested stratified training subsets ($1\%$, $10\%$, $25\%$, $50\%$, and $100\%$). Panel A plots WP2 PhoBERT evaluated on the \textbf{official test split} against the horizontal dashed threshold of WP1 \texttt{Qwen3-14B-AWQ} 10-shot (test), while Panel B plots WP4 TF-IDF+LogReg evaluated on the \textbf{dev split}.
+
+\input{tables/learning_curve.tex}
+
+\begin{figure}[t]
+    \centering
+    \includegraphics[width=0.98\linewidth]{figures/learning_curve.pdf}
+    \caption{Sample-efficiency curves across nested stratified training subsets (seed 0). Panel A compares WP2 PhoBERT on the official test split against the WP1 \texttt{Qwen3-14B-AWQ} 10-shot test threshold (dashed lines). Panel B shows WP4 TF-IDF+LogReg scaling on the dev split.}
+    \label{fig:learning-curve}
+\end{figure}
+
+Three key findings emerge for RQ4:
+\begin{enumerate}
+    \item \textbf{Cold-start regime (1\% = 77 reviews):} With only 77 labeled reviews, PhoBERT underfits dramatically ($0.295$ T1, $0.413$ T2a, $0.136$ T2b Macro-F1), collapsing toward the majority class within a 5-epoch schedule. In this extreme low-data regime, both 10-shot \texttt{Qwen3-14B-AWQ} ($0.778$ / $0.840$ / $0.620$ on test) and even TF-IDF+LogReg ($0.448$ / $0.463$ / $0.218$ on dev) substantially outperform PhoBERT.
+    \item \textbf{Minimum share where PhoBERT beats 10-shot Qwen3-14B-AWQ:} Expanding to \textbf{10\% ($779$ reviews)} propels PhoBERT to $0.806$ T1 Macro-F1, surpassing 10-shot \texttt{Qwen3-14B-AWQ} ($0.778$) by $+0.028$ on T1—while still trailing on T2a ($0.750$ vs.\ $0.840$) and T2b ($0.513$ vs.\ $0.620$). At \textbf{25\% ($1{,}946$ reviews)}, PhoBERT reaches $0.841$ T1, $0.855$ T2a, $0.639$ T2b Macro-F1, and $0.790$ T2b Micro-F1, \textbf{beating 10-shot \texttt{Qwen3-14B-AWQ} on all three tasks simultaneously}. Thus, the crossover thresholds are \textbf{10\% for T1, 25\% for T2a, 25\% for T2b, and 25\% for all three combined}.
+    \item \textbf{Diminishing returns beyond 50\% ($3{,}893$ reviews):} With half the labeled data, PhoBERT already achieves $0.847$ T1 (within $0.004$ of full data), $0.867$ T2a (within $0.010$), and $0.684$ T2b Macro-F1 (within $0.027$). Doubling labeled reviews from $3{,}893$ to $7{,}786$ delivers its greatest remaining benefit on the fine-grained, class-imbalanced T2b Macro-F1 metric ($+0.027$), while T1 is already saturated near $25\%$ ($0.841$ vs.\ $0.851$). Meanwhile, TF-IDF+LogReg (dev) improves more gradually across all fractions—from $0.448$ to $0.789$ T1 and $0.218$ to $0.517$ T2b Macro-F1—remaining far below PhoBERT's 25\% test score even with 100\% of the training set.
+\end{enumerate}
+
+\subsection{RQ5: LLM Scale, Prompting Strategy, and Shot Count (M7)}
+Table~\ref{tab:llm-prompting} and Figure~\ref{fig:llm-ablation} present the complete WP1 evaluation across both model scales (\texttt{Qwen3-8B-AWQ} and \texttt{Qwen3-14B-AWQ}), three prompt styles (zero-shot, few-shot $k=10$, and three-hop CoT), and the dev $k$-shot ablation ($k \in \{1, 3, 5, 10, 20\}$).
+
+\input{tables/llm_prompting.tex}
+
+\begin{figure}[t]
+    \centering
+    \includegraphics[width=0.98\linewidth]{figures/llm_prompting_ablation.pdf}
+    \caption{WP1 M7 LLM prompting analysis (seed 0). Panel A contrasts \texttt{Qwen3-8B-AWQ} and \texttt{Qwen3-14B-AWQ} across zero-shot, few-shot ($k=10$), and three-hop CoT on the official test split. Panel B plots the \texttt{Qwen3-14B-AWQ} few-shot $k$-ablation on the dev split.}
+    \label{fig:llm-ablation}
+\end{figure}
+
+Three patterns stand out for RQ5:
+\begin{itemize}
+    \item \textbf{Model scale matters consistently:} Upgrading from 8B to 14B improves every metric under zero-shot and few-shot prompting on test: zero-shot jumps $+0.053$ T1 ($0.673 \to 0.726$), $+0.096$ T2a ($0.734 \to 0.830$), and $+0.080$ T2b Macro-F1 ($0.529 \to 0.609$); few-shot ($k=10$) jumps $+0.061$ T1 ($0.717 \to 0.778$), $+0.034$ T2a ($0.806 \to 0.840$), and $+0.024$ T2b Macro-F1 ($0.595 \to 0.620$). Scaling notably stabilizes aspect extraction and \texttt{FEATURES} disambiguation ($0.613 \to 0.755$ T2a F1).
+    \item \textbf{Few-shot beats both zero-shot and three-hop CoT:} On both 8B and 14B, direct few-shot prompting ($k=10$) achieves the highest T1, T2a, T2b Macro-F1, and T2b Micro-F1 on test. Contrary to the common expectation that multi-step CoT always improves structured extraction, \textbf{three-hop CoT underperforms few-shot ($k=10$) on both models}: on 8B it loses $-0.023$ T1, $-0.034$ T2a, and $-0.044$ T2b Macro-F1 (though it improves over zero-shot); on 14B it degrades T1 sharply even below zero-shot ($0.689$ vs.\ $0.726$, $-0.037$, and $-0.089$ below few-shot), while slightly beating zero-shot on T2b ($0.615$ vs.\ $0.609$). Free-text intermediate reasoning without in-context formatting anchors tends to over-generate hedging or omit holistic \texttt{GENERAL} polarity, triggering the majority-\texttt{positive} fallback and lowering T1 Macro-F1.
+    \item \textbf{Diminishing returns in $k$-shot exemplars:} On the dev ablation for \texttt{Qwen3-14B-AWQ}, performance plateaus surprisingly quickly. Even a single exemplar ($k=1$) scores $0.732$ T1 / $0.843$ T2a / $0.596$ T2b Macro-F1; $k=5$ achieves the highest dev T2b Macro-F1 (\textbf{0.622}) and Micro-F1 ($0.760$); $k=10$ peaks on dev T1 Macro-F1 ($0.741$) and accuracy ($0.887$); and expanding to $k=20$ slightly lowers dev T1 ($0.722$) while tying $k=5$ on T2a ($0.850$). Longer prompt contexts provide marginal gains in aspect recall without resolving the model's core difficulty on \texttt{neutral} boundaries.
+\end{itemize}
+
+\subsection{RQ6: ViT5 Instruction Ablation (M6, Pending WP3 Slot)}
+Table~\ref{tab:vit5-ablation} reserves the plug-and-play reporting slot for WP3's M6 ViT5 InstructABSA-style ablation across prompt variants \texttt{none}, \texttt{task\_def}, and \texttt{task\_def\_2shot} (1 seed per variant, target unparseable rate $\le 2\%$). Once official WP3 JSON files are placed under \texttt{results/vit5/<run\_id>/\{dev,test\}.json}, re-running \texttt{scripts/build\_wp5\_report\_assets.py} automatically populates both Table~\ref{tab:vit5-ablation} and the M6 row of Table~\ref{tab:main-results} without modifying LaTeX source code.
+
+\input{tables/vit5_instructions.tex}
+
+\section{Error Analysis}
+To diagnose concrete linguistic and label-level failure modes, \texttt{scripts/error\_analysis.py} samples $n=100$ erroneous predictions (stratified evenly across available models, seed 0) from \texttt{outputs/<method>/<run\_id>/test.jsonl} and tags every error across five phenomena using multi-label regex and label-level rules. Because Vietnamese e-commerce reviews frequently exhibit multiple challenges at once (for instance, a review containing both negation, \textit{teencode}, and a rare aspect), we report \textbf{Multi-label Tag Hits (\%)} as the primary metric alongside mutually exclusive primary counts assigned by the priority hierarchy:
+\begin{equation*}
+\texttt{rare\_aspects} > \texttt{neutral\_class} > \texttt{negation} > \texttt{abbreviations\_teencode} > \texttt{implicit\_sentiment}.
+\end{equation*}
+
+\paragraph{Current Prediction File Availability.}
+Because prediction JSONL files under \texttt{outputs/} are gitignored and stored locally by each work package owner, only WP5's official prediction files—\texttt{outputs/lexicon/7b5797e6-seed0/test.jsonl} (254 errors / 2{,}224 reviews, 11.42\% overall error rate on T1-present reviews) and \texttt{outputs/pmi/71909649-seed0/test.jsonl} (298 errors / 2{,}224 reviews, 13.40\%)—are currently present on disk. The six target T2-capable prediction files are pending drop-in: WP2 \texttt{phobert/wp2-100} and \texttt{visobert/wp2-100}, WP1 \texttt{llm-prompting/5c850c1c-seed0}, WP4 \texttt{tfidf-logreg/48318447-seed0} and \texttt{cnn-kim/66e5c623-seed0}, and WP3 \texttt{vit5}. Our script degrades gracefully to the available official WP5 runs and transparently flags the status in stdout and in Table~\ref{tab:error-analysis}'s caption. Dropping any combination of those files into \texttt{outputs/} and re-running the single refresh command automatically upgrades the table to the target T2 models.
+
+\input{tables/error_analysis.tex}
+
+\paragraph{Analysis of Five Failure Categories (Verified Test Examples).}
+We illustrate each category with exact, verified Vietnamese reviews pulled directly from \texttt{data/raw/Test.csv} and our generated \texttt{outputs/error\_analysis/error\_samples.csv}:
+\begin{enumerate}
+    \item \textbf{Negation (\textit{Phủ định}, 74.0\% tag hits / 27 primary):} Negation markers (\textit{không, ko, k, chưa, chẳng}) appear in nearly three-quarters of sampled fallback errors. Window-based heuristics fail when negation spans multiple clauses or wraps around intervening auxiliaries. In \texttt{test-01107} (gold \texttt{GENERAL\#positive}, \texttt{PERFORMANCE\#positive}, \texttt{DESIGN\#positive}): \textit{\textquotedblleft{}Sản phẩm xài rất ổn dù đã xài đc 2 năm nhưng ko có bị lag hay giật , nhôm cứng dù rớt nhiều nhưng cũng chỉ trầy chớ ko móp gì hết\textquotedblright{}}. Here, \texttt{lexicon} predicts \texttt{negative} because the two-token negation window after \textit{ko} misses \textit{lag}/\textit{giật} behind \textit{có bị}, inverting a glowing longevity review. Similarly, \texttt{test-01638} (\textit{\textquotedblleft{}Máy ok . pin k được như quảng cáo . không dùng gì tắt hết mạng vẫn tụt pin\textquotedblright{}}) combines localized negation on battery with a positive \texttt{GENERAL} rating, causing \texttt{lexicon} to predict \texttt{negative}.
+    \item \textbf{Abbreviations and Teencode (\textit{Viết tắt}, 66.0\% tag hits / 6 primary):} Two-thirds of sampled errors contain informal spellings, missing diacritics, or English loanwords. In \texttt{test-01401} (gold \texttt{GENERAL\#positive}, \texttt{SER\&ACC\#positive}): \textit{\textquotedblleft{}Hàng chất lượng sai rất ok cho thế giới đi đông 5 sao .Mình mua hơn 4 tháng mà thấy rất tuyệt vời thanks nhà bạn hàng số 1 Viêt Năm.\textquotedblright{}}, \texttt{pmi} predicts \texttt{negative} because typographical noise (\textit{sai}, \textit{đi đông}, \textit{Viêt Năm}) and English (\textit{thanks}) deprive co-occurrence scoring of standard positive tokens.
+    \item \textbf{Neutral Class (\textit{Lớp trung tính}, 55.0\% tag hits / 44 primary):} Over half of sampled errors involve a gold or predicted \texttt{neutral} label—making it the largest primary error bucket (44\%). For example, \texttt{test-00012} (gold \texttt{PERFORMANCE\#negative}, \texttt{GENERAL\#negative}): \textit{\textquotedblleft{}Nâng cấp nên phiên bản mới pin sụt nhanh .nghĩ mà chán....\textquotedblright{}} was misclassified as \texttt{neutral} by \texttt{lexicon} because the complaint phrasing (\textit{sụt nhanh}) cancelled out or missed dictionary polarity. Conversely, \texttt{test-02032} (gold \texttt{BATTERY\#neutral}, \texttt{PERFORMANCE\#neutral}, \texttt{GENERAL\#positive}) initially complains about heating and battery drain during the first five days before praising smoothness afterward (\textit{\textquotedblleft{}lúc mới mua về cũng hơi nản nhanh hết pin máy nóng... xài tầm 5 ngày mọi thứ mới thấy khác. mượt mà. không nóng\textquotedblright{}})—exemplifying the mixed-sentiment pattern that drives \texttt{neutral} aspect errors even in neural transformers.
+    \item \textbf{Implicit Sentiment (\textit{Cảm xúc ngầm}, 42.0\% tag hits / 3 primary):} Reviews expressing dissatisfaction or praise via factual descriptions rather than explicit adjectives evade lexical matching. In \texttt{test-00787} (gold \texttt{BATTERY\#negative}, 3 stars): \textit{\textquotedblleft{}Sạc pin sao cho đúng moi người. Sạc đầy 100\% rút ra. Để đến sáng tắt wi-fi 4g rồi mà tụt 7\% pin ( máy sạc lần 2)\textquotedblright{}}, no standard negative adjective appears; the sentiment must be inferred from overnight standby drain. Likewise, \texttt{test-02028} (\textit{\textquotedblleft{}Máy hoạt động ổn nhưng pin thì sụt nhanh kinh khủng, vân tay thì không nhạy...\textquotedblright{}}) contrasts \textit{nhưng} clauses with mixed gold \texttt{GENERAL\#positive} and \texttt{BATTERY}/\texttt{FEATURES\#negative}, defeating additive document-level scorers.
+    \item \textbf{Rare Aspects (\textit{Khía cạnh hiếm}, 20.0\% tag hits / 20 primary):} One-fifth of sampled errors occur on reviews mentioning \texttt{STORAGE}, \texttt{SCREEN}, or \texttt{DESIGN}. For instance, \texttt{test-00657} (gold \texttt{BATTERY\#positive}, \texttt{PERFORMANCE\#positive}, \texttt{DESIGN\#positive}, \texttt{PRICE\#positive}, \texttt{GENERAL\#neutral}): \textit{\textquotedblleft{}Máy đẹp, cấu hình ổn mượt, pin nghe gọi, lướt web, nhắn tin, zalo dùng được 2 ngày. Nói chung là vừa đủ dùng, hợp túi tiền.\textquotedblright{}} combines a rare aspect (\texttt{DESIGN}) with hedging language (\textit{vừa đủ dùng}) yielding a \texttt{neutral} overall assessment that \texttt{lexicon} flips to \texttt{positive}. As Table~\ref{tab:per-aspect} confirms, even fine-tuned transformers score 12--20 F1 points lower on \texttt{STORAGE} ($0.727$--$0.767$) than on \texttt{BATTERY} ($0.968$--$0.970$).
+\end{enumerate}
+
+We also note the complementary verified example \texttt{test-00122} (gold \texttt{PERFORMANCE\#positive}, \texttt{DESIGN\#positive}, 5 stars): \textit{\textquotedblleft{}Mượt, mình thích khả năng chống nước của sp này, đã test thử và hài lòng. Các bác cứ nói màu sơn không bền nhưng mình ko dùng ốp đến giờ lớp sơn vẫn long lanh ko có bị tróc\textquotedblright{}}, where reported negative hearsay (\textit{màu sơn không bền}) is immediately overridden by the reviewer's positive personal experience (\textit{vẫn long lanh ko có bị tróc}). Handling double negation, reported speech, and contrastive discourse markers cleanly remains the central frontier beyond surface-level lexical cues.
+
+\section{Limitations}
+Several methodological limitations should be considered when interpreting these findings:
+\begin{enumerate}
+    \item \textbf{Single random seed (\texttt{--seed 0}):} Due to GPU compute constraints across five distributed work packages, official test scores rely on a single random seed. The only multi-seed dev check currently available (\texttt{cnn-kim} seed 0 vs.\ seed 1) showed identical T2b Macro-F1 ($0.487$ vs.\ $0.486$) but a $+0.037$ swing in T1 Macro-F1 ($0.745$ vs.\ $0.782$), indicating that small test gaps (e.g., PhoBERT vs.\ ViSoBERT on T1: $0.851$ vs.\ $0.853$) lie well within plausible initialization variance. Paired bootstrap tests mitigate test-sample variance for fixed predictions but do not capture training stochasticity.
+    \item \textbf{Discrete sample-efficiency grid:} The learning curves evaluate five fixed stratified fractions ($1\%$, $10\%$, $25\%$, $50\%$, $100\%$). Consequently, our RQ4 crossover claim (25\% beats 10-shot \texttt{Qwen3-14B-AWQ} on all three tasks) identifies the smallest sampled grid point rather than the exact continuous crossover between 10\% and 25\%. Additionally, WP4's TF-IDF+LogReg curve was evaluated on dev whereas WP2's PhoBERT curve was evaluated on test; we plot them on separate panels in Figure~\ref{fig:learning-curve} to avoid conflating splits.
+    \item \textbf{Single quantized LLM family:} WP1 evaluated one model family—\texttt{Qwen3-8B-AWQ} and \texttt{Qwen3-14B-AWQ} (int4 AWQ quantization) via vLLM—rather than the \texttt{Qwen2.5-14B-Instruct-AWQ} checkpoint originally sketched in the proposal, and did not compare full-precision BF16 weights or closed-source frontier APIs. Quantization error, prompt phrasing sensitivity, and Qwen3-specific instruction tuning may all affect zero-shot and three-hop CoT performance.
+    \item \textbf{Confounded encoder and preprocessing choices:} In WP2, PhoBERT receives PyVi word-segmented text while ViSoBERT receives raw text. Thus, their T2a vs.\ T2b trade-off cannot be attributed solely to segmentation or solely to pre-training corpora.
+    \item \textbf{Pending WP3 M6 and T2 error-analysis drop-ins:} Official WP3 \texttt{results/vit5/} runs are not yet committed to the branch, leaving RQ6 as a ready-to-populate plug-and-play slot. Similarly, full T2 error analysis awaits local drop-in of WP1, WP2, WP3, and WP4 \texttt{test.jsonl} prediction files; current Table~\ref{tab:error-analysis} numbers reflect the official WP5 T1-only fallback runs.
+\end{enumerate}
+
+\section{Conclusion}
+We presented a unified, leakage-free benchmark of Vietnamese aspect-based sentiment analysis on UIT-ViSFD ($11{,}122$ reviews), comparing zero-training heuristics, unsupervised PMI, classical linear classifiers, Kim-CNN, fine-tuned Vietnamese transformers, and quantized Qwen3 LLMs under one shared harness. Our experiments yield five clear empirical takeaways:
+\begin{itemize}
+    \item \textbf{RQ1 (Text vs.\ stars):} Every supervised text model and every LLM prompting configuration beats the discrete star-rating rule ($0.647$ T1 Macro-F1); TF-IDF+LogReg gains $+0.129$ ($p < 0.001$) and fine-tuned encoders gain over $+0.204$.
+    \item \textbf{RQ2 (Ranking and failure modes):} Supervised fine-tuned transformers rank first, followed by 10-shot \texttt{Qwen3-14B-AWQ} ($0.620$ T2b Macro-F1), TF-IDF+LogReg ($0.542$), CNN-Kim ($0.504$), and T1-only baselines (\texttt{lexicon} $0.618$, \texttt{pmi} $0.506$, \texttt{majority} $0.281$). Across all models, rare aspects (\texttt{STORAGE}) and \texttt{neutral} pairs drive the 12--20 point gap between T2b Macro-F1 and Micro-F1.
+    \item \textbf{RQ3 (M5 vs.\ M3):} Both PhoBERT ($0.851$ / $0.877$ / $0.711$) and ViSoBERT ($0.853$ / $0.887$ / $0.683$) outperform TF-IDF+LogReg ($0.776$ / $0.816$ / $0.542$) on all three Macro-F1 metrics. ViSoBERT leads aspect detection (8 of 10 aspects), whereas PhoBERT leads aspect-polarity Macro-F1 by $+0.028$, driven primarily by \texttt{neutral} pairs ($0.515$ vs.\ $0.467$).
+    \item \textbf{RQ4 (Sample efficiency):} PhoBERT beats 10-shot \texttt{Qwen3-14B-AWQ} with 10\% of labeled reviews ($779$) on T1 and 25\% ($1{,}946$) on T2a, T2b, and all three tasks combined, while retaining over 96\% of its full-data T2b Macro-F1 at 50\% ($3{,}893$ reviews).
+    \item \textbf{RQ5 (LLM prompting):} \texttt{Qwen3-14B-AWQ} consistently beats \texttt{Qwen3-8B-AWQ}; few-shot ($k=10$) beats both zero-shot and three-hop CoT on test; and dev performance plateaus around $k=5$--$10$ exemplars.
+\end{itemize}
+Future work should integrate WP3's finalized ViT5 runs (RQ6), drop in all T2 model \texttt{test.jsonl} files for cross-family error analysis, run multi-seed sweeps on the top encoders and LLMs, and target the three hardest remaining linguistic barriers: \texttt{neutral} mixed-sentiment calibration, long-range negation scope, and ultra-rare aspect recall.
+
+\begin{thebibliography}{99}
+\bibitem{phan2021uitvisfd} L. Phan, T. Nguyen, and K. Nguyen, \textquotedblleft{}UIT-ViSFD: A Vietnamese Smartphone Feedback Dataset for Aspect-Based Sentiment Analysis,\textquotedblright{} \textit{arXiv preprint arXiv:2103.00547}, 2021.
+\bibitem{turney2002thumbs} P. D. Turney, \textquotedblleft{}Thumbs Up or Thumbs Down? Semantic Orientation Applied to Unsupervised Classification of Reviews,\textquotedblright{} in \textit{Proc.\ ACL}, pp.\ 417--424, 2002.
+\bibitem{kim2014convolutional} Y. Kim, \textquotedblleft{}Convolutional Neural Networks for Sentence Classification,\textquotedblright{} in \textit{Proc.\ EMNLP}, pp.\ 1746--1751, 2014.
+\bibitem{nguyen2020phobert} D. Q. Nguyen and A. T. Nguyen, \textquotedblleft{}PhoBERT: Pre-trained language models for Vietnamese,\textquotedblright{} in \textit{Findings of EMNLP}, pp.\ 1037--1042, 2020.
+\bibitem{nguyen2023visobert} N. L.-T. Nguyen, D. V. Nguyen, and K. V. Nguyen, \textquotedblleft{}ViSoBERT: A Pre-Trained Language Model for Vietnamese Social Media Text Processing,\textquotedblright{} in \textit{Proc.\ EMNLP}, pp.\ 5191--5207, 2023.
+\bibitem{phan2022vit5} L. Phan, H. Tran, H. Nguyen, and T. H. Trinh, \textquotedblleft{}ViT5: Pretrained Text-to-Text Transformer for Vietnamese Language Generation,\textquotedblright{} in \textit{Proc.\ NAACL SRW}, pp.\ 136--142, 2022.
+\bibitem{scaria2024instructabsa} K. Scaria, H. Gupta, S. A. Sawant, S. Mishra, and C. Baral, \textquotedblleft{}InstructABSA: Instruction Learning for Aspect Based Sentiment Analysis,\textquotedblright{} in \textit{Proc.\ NAACL}, 2024.
+\bibitem{vu2014vietsentiwordnet} X.-S. Vu and S.-B. Park, \textquotedblleft{}Construction of Vietnamese SentiWordNet by Using Vietnamese Dictionary,\textquotedblright{} in \textit{Proc.\ PACLIC}, 2014.
+\bibitem{yang2025qwen3} A. Yang et al., \textquotedblleft{}Qwen3 Technical Report,\textquotedblright{} \textit{arXiv preprint arXiv:2505.09388}, 2025.
+\bibitem{kwon2023vllm} W. Kwon et al., \textquotedblleft{}Efficient Memory Management for Large Language Model Serving with PagedAttention,\textquotedblright{} in \textit{Proc.\ SOSP}, 2023.
+\end{thebibliography}
+
+\end{document}

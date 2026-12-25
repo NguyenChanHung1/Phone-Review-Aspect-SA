@@ -1,0 +1,25 @@
+\begin{table}[t]
+\centering
+\small
+\caption{Official test-split results on UIT-ViSFD ($n=2{,}224$ reviews for T2; $n=1{,}381$ with \texttt{GENERAL} for T1; seed 0). Best value per column is bolded. $^{\ast}$Uses star rating (\texttt{n\_star}); all other methods read text only. $^{\dagger}$Only \texttt{dev.json} is committed under \texttt{results/majority/44136fa3-seed0/} (dev: 0.289 / 0.766 / 0.145 / 0.037 / 0.309); test values shown are the official reference.}
+\label{tab:main-results}
+\begin{tabular}{llccccc}
+\toprule
+Method & Train Data & T1 F1 & T1 Acc & T2a F1 & T2b Mac & T2b Mic \\
+\midrule
+M0: Majority class$^{\dagger}$ & None & 0.281 & 0.727 & 0.146 & 0.035 & 0.288 \\
+M0: Star-rating rule$^{\ast}$ & None & 0.647 & 0.850 & --- & --- & --- \\
+M1: Lexicon (WP5) & None & 0.618 & 0.816 & --- & --- & --- \\
+M2: Turney PMI (WP5) & Unlab. & 0.506 & 0.784 & --- & --- & --- \\
+\midrule
+M3: TF-IDF + LogReg (WP4) & 100\% & 0.776 & 0.905 & 0.816 & 0.542 & 0.740 \\
+M4: CNN-Kim (WP4) & 100\% & 0.771 & 0.900 & 0.766 & 0.504 & 0.672 \\
+M5a: PhoBERT (WP2) & 100\% & 0.851 & 0.946 & 0.877 & \textbf{0.711} & \textbf{0.828} \\
+M5b: ViSoBERT (WP2) & 100\% & \textbf{0.853} & \textbf{0.947} & \textbf{0.887} & 0.683 & 0.824 \\
+\midrule
+M6: ViT5 InstructABSA (WP3, pending) & 100\% & Pending & Pending & Pending & Pending & Pending \\
+M7: Qwen3-8B-AWQ ($k=10$) & 10 ex. & 0.717 & 0.828 & 0.806 & 0.595 & 0.714 \\
+M7: Qwen3-14B-AWQ ($k=10$) & 10 ex. & 0.778 & 0.892 & 0.840 & 0.620 & 0.752 \\
+\bottomrule
+\end{tabular}
+\end{table}

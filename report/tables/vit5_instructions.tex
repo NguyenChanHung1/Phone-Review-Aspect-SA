@@ -1,0 +1,15 @@
+\begin{table}[t]
+\centering
+\small
+\caption{Plug-and-play slot for WP3 M6 (ViT5 InstructABSA-style) instruction ablation (1 seed per variant, target unparseable rate $\le 2\%$). Populate \texttt{results/vit5/<run\_id>/\{dev,test\}.json} and re-run \texttt{scripts/build\_wp5\_report\_assets.py} to fill automatically.}
+\label{tab:vit5-ablation}
+\begin{tabular}{llcccccc}
+\toprule
+Prompt Variant & Split & Unparseable & T1 F1 & T1 Acc & T2a F1 & T2b Mac & T2b Mic \\
+\midrule
+\texttt{none} & Test & Pending & Pending & Pending & Pending & Pending & Pending \\
+\texttt{task\_def} & Test & Pending & Pending & Pending & Pending & Pending & Pending \\
+\texttt{task\_def\_2shot} & Test & Pending & Pending & Pending & Pending & Pending & Pending \\
+\bottomrule
+\end{tabular}
+\end{table}

@@ -1,0 +1,96 @@
+{
+  "method": "pmi",
+  "run_id": "464e1ec2-seed0",
+  "split": "dev",
+  "seed": 0,
+  "config": {
+    "seed": 0,
+    "pos_seed": "tốt",
+    "neg_seed": "kém",
+    "min_freq": 5,
+    "smoothing": 0.5,
+    "neutral_threshold": 0.1,
+    "window_size": null,
+    "use_vi_tokenizer": false
+  },
+  "polarity_source": "Turney (2002) PMI semantic orientation from unlabeled train text",
+  "uses_star": false,
+  "train_fraction": 1.0,
+  "train_size": 7786,
+  "created": "2026-12-23T16:05:11+00:00",
+  "git": {
+    "commit": "d6d5d34cdbf361ba672200bacab7fd1e23b1d599",
+    "dirty": false
+  },
+  "seconds": {
+    "fit": 1.1,
+    "predict": 0.16
+  },
+  "method_info": {},
+  "predictions_file": "D:\\NCKH\\Học HUST\\Web mining\\Phone-Review-Aspect-SA\\outputs\\pmi\\464e1ec2-seed0\\dev.jsonl",
+  "scores": {
+    "n_reviews": 1112,
+    "polarity": {
+      "n": 689,
+      "macro_f1": 0.4794554605055888,
+      "accuracy": 0.613933236574746,
+      "per_class": {
+        "positive": {
+          "precision": 0.9776357827476039,
+          "recall": 0.5795454545454546,
+          "f1": 0.727705112960761,
+          "support": 528
+        },
+        "neutral": {
+          "precision": 0.037267080745341616,
+          "recall": 0.17647058823529413,
+          "f1": 0.06153846153846154,
+          "support": 34
+        },
+        "negative": {
+          "precision": 0.5162790697674419,
+          "recall": 0.8740157480314961,
+          "f1": 0.6491228070175439,
+          "support": 127
+        }
+      },
+      "confusion": {
+        "labels": [
+          "positive",
+          "neutral",
+          "negative"
+        ],
+        "rows_are": "gold",
+        "matrix": [
+          [
+            306,
+            140,
+            82
+          ],
+          [
+            6,
+            6,
+            22
+          ],
+          [
+            1,
+            15,
+            111
+          ]
+        ]
+      }
+    },
+    "aspect_detection": null,
+    "aspect_polarity": null,
+    "pr_auc": null,
+    "headline": {
+      "polarity_macro_f1": 0.4794554605055888,
+      "polarity_accuracy": 0.613933236574746,
+      "aspect_macro_f1": null,
+      "pair_macro_f1": null,
+      "pair_micro_f1": null,
+      "polarity_pr_auc": null,
+      "aspect_pr_auc": null
+    }
+  }
+}
