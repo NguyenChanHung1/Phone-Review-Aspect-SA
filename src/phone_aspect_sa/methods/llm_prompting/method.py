@@ -107,14 +107,8 @@ class LLMPrompting(BaseMethod):
         return self
 
     def predict(self, reviews):
-        texts = self.texts(reviews)
         truncated_before = self.client_.truncated
-        if self.prompt == "three-hop":
-            answers = self._three_hop(texts)
-        else:
-            chats = [direct_messages(t, self.examples_) for t in texts]
-            answers = self.client_.complete(chats, desc=self.prompt, **self._options(json=True))
-
+        answers = self._answers(self.texts(reviews))
         labels = [parse_labels(answer) for answer in answers]
         self.unreadable_ = sum(label is None for label in labels)
         self.truncated_ = self.client_.truncated - truncated_before
@@ -140,6 +134,13 @@ class LLMPrompting(BaseMethod):
             "truncated_answers": self.truncated_,
             "few_shot_examples": self.example_ids_,
         }
+
+    def _answers(self, texts: list[str]) -> list[str]:
+        """The model's final JSON answer for each text."""
+        if self.prompt == "three-hop":
+            return self._three_hop(texts)
+        chats = [direct_messages(t, self.examples_) for t in texts]
+        return self.client_.complete(chats, desc=self.prompt, **self._options(json=True))
 
     def _three_hop(self, texts: list[str]) -> list[str]:
         """Ask the three hops in turn, each with the earlier turns; return the last answers."""

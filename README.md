@@ -30,6 +30,7 @@ All methods share the same data and scoring. Encoders can override the shared te
 | Fine-tuned PhoBERT and ViSoBERT | Full train split | Review polarity, aspect sentiment |
 | ViT5 text-to-text with instructions, in the style of InstructABSA | Full train split | Review polarity, aspect sentiment |
 | LLM prompting: zero-shot, few-shot and three-hop chain of thought | 0 to 20 examples | Review polarity, aspect sentiment |
+| LLM fine-tuning: LoRA on a 4-bit chat model | Full train split | Review polarity, aspect sentiment |
 
 ## Evaluation
 
@@ -51,7 +52,8 @@ scripts/
   download_data.py        download UIT-ViSFD into data/raw/ and check it
   build_manifest.py       write or check data/manifest.json
   run.py                  fit a method, predict a split, score and save it
-  serve_llm.sh            serve a model with vLLM for LLM prompting
+  serve_llm.sh            serve a model with vLLM for LLM prompting and fine-tuning
+  sft_train.py            fine-tune a 4-bit chat model with LoRA
   evaluate.py             score a prediction file
   compare.py              compare two runs by paired bootstrap
 data/
@@ -184,6 +186,36 @@ The prompt styles are in [`prompts.py`](src/phone_aspect_sa/methods/llm_promptin
 
 Every answer is cached in `cache/llm/<model>.jsonl` under its request, so a repeated run gives the same predictions without a server, and an interrupted run resumes where it stopped. Delete the file to ask the model again. After changing any prompt text, increase `PROMPT_VERSION` in `prompts.py` so the new results get a new run id.
 
+## LLM fine-tuning
+
+The `llm-sft` method uses the same chat model after supervised fine-tuning on the train split. The 4-bit AWQ weights stay frozen; only LoRA matrices beside the attention layers are trained, so the base model is exactly the one prompted above. The prompt is short, since the model learns the annotation rules from the labels.
+
+Training and scoring are separate steps, and each needs the whole GPU:
+
+1. Train. [uv](https://docs.astral.sh/uv/) installs the training packages (PyTorch, PEFT, GPTQModel) in an environment of their own on the first run. Stop `serve_llm.sh` first.
+
+   ```
+   uv run --script scripts/sft_train.py --max-steps 50     # speed test: time per epoch and peak memory, saves nothing
+   uv run --script scripts/sft_train.py --until-epoch 1    # train one epoch, then stop
+   ```
+
+2. Serve the model with the adapter of that epoch, and score it on dev in a second terminal:
+
+   ```
+   scripts/serve_llm.sh Qwen/Qwen3-8B-AWQ checkpoints/llm-sft/qwen3-8b-awq-r16/epoch-1
+   uv run python scripts/run.py --method llm-sft --set epoch=1
+   ```
+
+3. If another epoch looks worthwhile, stop the server and continue where training stopped:
+
+   ```
+   uv run --script scripts/sft_train.py --until-epoch 2 --resume
+   ```
+
+The learning-rate schedule covers `--epochs` (3) from the start, so stopping after an epoch and resuming follows the same schedule as training without a break. `--help` lists the hyperparameters; give each setting its own `--name`, and score it with `--set run=<name>`. Settings, losses and time per epoch are in `checkpoints/llm-sft/<name>/sft.json` and are copied into the result file under `method_info`. Checkpoints are not tracked by git.
+
+Training stops with an error, without saving the epoch, if it becomes unstable: a NaN value, or a loss that climbs to 5 times its lowest. Lower `--lr` and start again.
+
 ## CNN
 
 The `cnn-kim` method is the CNN of Kim (2014) for sentence classification, in its CNN-rand variant: the word embeddings start random and are learned with the network. One network predicts both tasks, from shared convolution features:
@@ -200,6 +232,20 @@ uv sync --extra cnn
 uv run python scripts/run.py --method cnn-kim
 uv run python scripts/run.py --method cnn-kim --set balanced=false --set filter_sizes=[2,3,4]
 ```
+
+## Report tables and figures
+
+Every table and figure of the report is built from the result files by one command, so the report and the slides always match them:
+
+```
+uv run --with matplotlib python scripts/make_report_assets.py                # tables and figures
+uv run python scripts/make_report_assets.py --no-figures                     # tables only
+uv run --with matplotlib python scripts/make_report_assets.py --out <folder> # e.g. the report's LaTeX folder
+```
+
+[`report/assets.json`](report/assets.json) lists what each table and figure shows: for every row, the run folder it reads (`results/<method>/<run_id>`) and the split. When a method has its final results, set its `run` there and rerun the command. A row whose result file does not exist yet is left out with a warning; a result scored on the wrong split, or on fewer reviews than the split has, stops the build.
+
+The output goes to `outputs/report/`: `tables/<name>.tex` (booktabs, for `\input`), `tables/<name>.md` (the same table for slides), and `figures/<name>.pdf` and `.png`. The LaTeX tables need `\usepackage{booktabs}`.
 
 ## WP5: Lexicon, PMI, Error Analysis & Report
 
@@ -228,12 +274,12 @@ While target T2 prediction files are pending, `scripts/error_analysis.py` falls 
 
 - **WP3 (M6 ViT5 + instruction ablation):** `results/vit5/<run_id>/{dev,test}.json` for all three variants (`none`, `task_def`, `task_def_2shot`), `outputs/vit5/<run_id>/test.jsonl`, and the method/analysis draft for RQ6.
 - **Prediction files for Error Analysis** (`outputs/<method>/<run_id>/test.jsonl`, gitignored under `outputs/` — share or regenerate locally at these exact paths):
-  - WP1 (M7 — Hưng): `outputs/llm-prompting/5c850c1c-seed0/test.jsonl` (Qwen3-14B-AWQ, 10-shot)
+  - WP1 (M7 — Hưng): `outputs/llm-prompting/5c850c1c-seed0/test.jsonl` (Qwen3-14B-AWQ, 10-shot) and `outputs/llm-sft/27a6c28f-seed0/test.jsonl` (Qwen3-8B-AWQ LoRA SFT)
   - WP2 (M5 — Hải): `outputs/phobert/wp2-100/test.jsonl` and `outputs/visobert/wp2-100/test.jsonl`
   - WP4 (M3/M4 — An): `outputs/tfidf-logreg/48318447-seed0/test.jsonl` and `outputs/cnn-kim/66e5c623-seed0/test.jsonl`
   - WP3 (M6): `outputs/vit5/<run_id>/test.jsonl`
 - **Majority test result (minor):** `results/majority/44136fa3-seed0/test.json` (`main` currently has `dev.json` only; `report/tables/main_results.tex` notes the official test reference `0.281 / 0.727 / 0.146 / 0.035 / 0.288`).
-- **Report review & PDF compilation (Duyệt nội dung & biên dịch PDF):** Section review/sign-off from WP1, WP3, and WP4 (WP2 is already documented in `docs/wp2/report.md`), then upload `report/` to Overleaf (or compile `report/main.tex` with `pdflatex`) to produce the 12–15 page PDF.
+- **Report review & PDF compilation (Duyệt nội dung & biên dịch PDF):** Section review/sign-off from WP1, WP3, and WP4 (WP2 is already documented in `docs/wp2/report.md` and WP1 in `docs/wp1/report.md`), then upload `report/` to Overleaf (or compile `report/main.tex` with `pdflatex`) to produce the 12–15 page PDF.
 
 After dropping in the missing files above, re-run `uv run --with matplotlib python scripts/build_wp5_report_assets.py` to populate `tab:vit5-ablation`, the M6 row of `tab:main-results`, and `tab:error-analysis` automatically.
 
